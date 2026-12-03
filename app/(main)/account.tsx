@@ -22,6 +22,12 @@ export default function AccountScreen() {
             onPress={() => router.push("/(main)/profile")}
           />
           <ListRow
+            icon="wallet-outline"
+            title="Pay details"
+            subtitle="Bank account, super and tax declaration"
+            onPress={() => router.push("/(main)/pay-details")}
+          />
+          <ListRow
             icon="lock-closed-outline"
             title="Change password"
             onPress={() => router.push("/(main)/change-password")}

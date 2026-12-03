@@ -1,3 +1,5 @@
+import type { TenantConfig } from "./config";
+
 // Types
 export default interface LoginCredentials {
   email: string;
@@ -32,6 +34,8 @@ export interface LoginSuccessResponse {
   data: {
     access_token: string;
     user: User;
+    /** The organisation's set-up for the app (new key; older backends don't send it). */
+    tenant_config?: TenantConfig | null;
   };
 }
 
@@ -215,6 +219,11 @@ export interface RegistrationStatusResponse {
       personal_details_complete: boolean;
       profession_selected: boolean;
       documents_uploaded: boolean;
+      /**
+       * Bank, super and tax declaration all done (the app's Pay details step).
+       * Older backends don't send it; the server never blocks registration on it.
+       */
+      pay_details_complete?: boolean;
       registration_complete: boolean;
     };
     documents: {

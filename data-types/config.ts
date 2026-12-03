@@ -12,6 +12,37 @@ export interface IConfigData {
   dev_configuration: DevConfiguration[];
   lms: Lms;
   string_translation: StringTranslation;
+  /** The organisation's set-up for the app. Older backends don't send it. */
+  tenant_config?: TenantConfig | null;
+}
+
+/** A word the organisation chose (Settings → Terminology), e.g. {singular: "Client", plural: "Clients"}. */
+export interface TenantTerm {
+  singular: string;
+  plural: string;
+}
+
+export interface TenantCapabilities {
+  /** Works for facilities (agency billing). */
+  facilities: boolean;
+  /** Open shifts are broadcast and workers accept them. */
+  broadcast: boolean;
+  sites: boolean;
+}
+
+export type TenantCapability = keyof TenantCapabilities;
+
+export type TenantTermKey = "worker" | "participant" | "site";
+
+/**
+ * `tenant_config` on get-common-content and on the login response. Always ask
+ * capabilities or modules, never an operating model's name.
+ */
+export interface TenantConfig {
+  capabilities?: Partial<TenantCapabilities>;
+  /** Switched-on modules, e.g. "participants", "hrm", "ndis". */
+  modules?: string[];
+  terms?: Partial<Record<TenantTermKey, Partial<TenantTerm>>>;
 }
 
 export interface IConfiguration {
