@@ -315,28 +315,25 @@ export default function ShiftNotesScreen() {
       // The shift's participants[].note_status (shift details, the Notes card).
       void queryClient.invalidateQueries({ queryKey: ["shift-details"] });
 
+      if (!submit) {
+        Alert.alert("Draft saved", response.message);
+        return;
+      }
+      // Sent: never leave the note open with a Save button (pressing it again saved an edit, which read as a second
+      // note). On to the next person still owed a note, else back to where the worker came from.
       const nextPeople = fresh.data?.status ? fresh.data.data?.participants ?? people : people;
-      const nextIndex = submit
-        ? nextPeople.findIndex(
-            (p, i) => i !== index && p.can_write && p.note_status !== "submitted",
-          )
-        : -1;
-      Alert.alert(
-        submit ? "Notes sent" : "Draft saved",
-        response.message,
-        nextIndex >= 0
-          ? [
-              { text: "Stay here", style: "cancel" },
-              {
-                text: `Next: ${nextPeople[nextIndex].name}`,
-                onPress: () => {
-                  setIndex(nextIndex);
-                  scrollRef.current?.scrollTo({ y: 0, animated: true });
-                },
-              },
-            ]
-          : [{ text: "OK" }],
+      const nextIndex = nextPeople.findIndex(
+        (p, i) => i !== index && p.can_write && p.note_status !== "submitted",
       );
+      if (nextIndex >= 0) {
+        setIndex(nextIndex);
+        scrollRef.current?.scrollTo({ y: 0, animated: true });
+        Alert.alert("Notes sent", `Now ${nextPeople[nextIndex].name}'s notes.`);
+      } else {
+        if (router.canGoBack()) router.back();
+        else router.replace("/(tabs)");
+        Alert.alert("Notes sent", response.message);
+      }
     } catch (err) {
       if (isAuthError(err)) return;
       Alert.alert(
@@ -651,7 +648,8 @@ export default function ShiftNotesScreen() {
                       icon="checkmark"
                       fullWidth
                       loading={saveMutation.isPending}
-                      disabled={saveMutation.isPending}
+                      // Only once something's changed: a sent note isn't sent twice.
+                      disabled={saveMutation.isPending || !drafts[person.id]}
                       onPress={() => void save(true)}
                     />
                   ) : (
