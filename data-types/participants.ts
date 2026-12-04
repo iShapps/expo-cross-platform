@@ -85,6 +85,17 @@ export interface WorkerNoteIncident {
 }
 
 /** POST hcp/participants/{id}/notes: the worker's own note on one shift. */
+/** A shift of the worker's with the person that can take a note now (POST hcp/participants/{id}/note-shifts). */
+export interface NoteShift {
+  shift_id: number;
+  shift: string;
+  /** Shift-local wall clock ("2026-11-24 07:00:00"). */
+  shift_start: string | null;
+  shift_end: string | null;
+  state: "running" | "completed";
+  note_status: "none" | "draft" | "submitted";
+}
+
 export interface ParticipantWorkerNote {
   id: number;
   shift_id: number;

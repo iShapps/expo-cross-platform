@@ -1,4 +1,4 @@
-import { getParticipant, getParticipantNotes } from "@/api-queries/participants";
+import { getNoteShifts, getParticipant, getParticipantNotes } from "@/api-queries/participants";
 import {
   AppButton,
   AppText,
@@ -29,8 +29,8 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { router, useLocalSearchParams } from "expo-router";
 import React, { useState } from "react";
-import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 
 type Segment = "info" | "plan" | "notes";
 const SEGMENTS: Segment[] = ["info", "plan", "notes"];
@@ -42,6 +42,8 @@ export default function ClientDetailScreen() {
   const { colors } = useAppTheme();
   const terms = useTerms();
   const [segment, setSegment] = useState<Segment>("info");
+  // Add a note: choosing which shift it is for.
+  const [picking, setPicking] = useState(false);
 
   const detail = useQuery({
     queryKey: ["participant", clientId],
@@ -102,6 +104,9 @@ export default function ClientDetailScreen() {
             {segment === "info" && <InfoTab person={person} />}
             {segment === "plan" && <CarePlanTab sections={person.support_plan ?? []} />}
             {segment === "notes" && (
+              <AppButton title="Add a note" icon="create-outline" variant="secondary" fullWidth onPress={() => setPicking(true)} />
+            )}
+            {segment === "notes" && (
               <NotesTab
                 notes={notes.data?.pages.flatMap((p) => p?.notes ?? []) ?? []}
                 isLoading={notes.isLoading}
@@ -115,7 +120,88 @@ export default function ClientDetailScreen() {
           </>
         )}
       </ScrollView>
+      {picking && !!clientId && <NoteShiftPicker clientId={clientId} onClose={() => setPicking(false)} />}
     </SafeAreaView>
+  );
+}
+
+// ─── Add a note: which shift ──────────────────────────────────────────────
+
+const NOTE_STATUS: Record<string, { label: string; tone: Tone }> = {
+  none: { label: "Not written", tone: "warning" },
+  draft: { label: "Draft", tone: "info" },
+  submitted: { label: "Sent", tone: "success" },
+};
+
+/**
+ * A note is always about a shift: pick one of the worker's shifts with this person that can take a note now (running,
+ * or completed and not yet approved). Opens that shift's notes on this person.
+ */
+function NoteShiftPicker({ clientId, onClose }: { clientId: string; onClose: () => void }) {
+  const { colors } = useAppTheme();
+  const insets = useSafeAreaInsets();
+  const shifts = useQuery({ queryKey: ["participant-note-shifts", clientId], queryFn: () => getNoteShifts(clientId), staleTime: 0, retry: 1 });
+
+  const pick = (shiftId: number) => {
+    onClose();
+    router.push({ pathname: "/(main)/shift-notes", params: { shiftId: String(shiftId), clientId: String(clientId) } });
+  };
+
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <Pressable style={[styles.sheetBackdrop, { backgroundColor: colors.overlay }]} onPress={onClose} accessibilityLabel="Close">
+        <Pressable style={[styles.sheet, { backgroundColor: colors.surface, paddingBottom: insets.bottom + Space.md }]} onPress={() => undefined}>
+          <View style={[styles.sheetHandle, { backgroundColor: colors.border }]} />
+          <AppText variant="title3">Which shift is it for?</AppText>
+          <AppText variant="footnote" color="textSecondary" style={{ marginTop: 2, marginBottom: Space.sm }}>
+            Notes are written from a shift&apos;s start until it&apos;s approved.
+          </AppText>
+          {shifts.isLoading ? (
+            <View style={styles.stack}>
+              {[0, 1].map((i) => <SkeletonBase key={i} height={56} borderRadius={Radius.md} />)}
+            </View>
+          ) : shifts.isError ? (
+            <EmptyState
+              icon="alert-circle-outline"
+              tone="danger"
+              title="Couldn't load your shifts"
+              message={shifts.error instanceof Error ? shifts.error.message : "Please try again."}
+              actionLabel="Try again"
+              onAction={() => void shifts.refetch()}
+            />
+          ) : !shifts.data?.length ? (
+            <EmptyState
+              icon="time-outline"
+              title="No shift to write notes for"
+              message="Notes can be written on a shift with them once it has started, until it's approved."
+            />
+          ) : (
+            <ScrollView>
+              {shifts.data.map((s, i) => {
+                const status = NOTE_STATUS[s.note_status] ?? NOTE_STATUS.none;
+                return (
+                  <Pressable
+                    key={s.shift_id}
+                    onPress={() => pick(s.shift_id)}
+                    style={({ pressed }) => [styles.shiftRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }, pressed && { opacity: 0.7 }]}
+                    accessibilityRole="button"
+                  >
+                    <View style={styles.flex}>
+                      <AppText variant="headline">{shiftWhen(s.shift_start, s.shift_end) ?? s.shift}</AppText>
+                      <AppText variant="caption" color="textSecondary">
+                        {s.shift} · {s.state === "running" ? "On now" : "Completed"}
+                      </AppText>
+                    </View>
+                    <Chip label={status.label} tone={status.tone} />
+                    <Icon name="chevron-forward" size={18} color={colors.textTertiary} />
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          )}
+        </Pressable>
+      </Pressable>
+    </Modal>
   );
 }
 
@@ -162,12 +248,12 @@ function InfoTab({ person }: { person: ParticipantDetail }) {
   return (
     <View style={styles.tab}>
       {alerts.length > 0 && (
-        <Section title="Alerts">
-          <View style={styles.stack}>
+        <Section title="Must know">
+          <Card padding={0}>
             {alerts.map((alert, i) => (
-              <AlertCard key={`${alert.title}-${i}`} alert={alert} />
+              <AlertRow key={`${alert.title}-${i}`} alert={alert} first={i === 0} />
             ))}
-          </View>
+          </Card>
         </Section>
       )}
 
@@ -239,17 +325,27 @@ function InfoTab({ person }: { person: ParticipantDetail }) {
   );
 }
 
-function AlertCard({ alert }: { alert: ParticipantAlert }) {
+/**
+ * One thing to know, as a row of the Must know card: a small dot in the severity's colour, the heading and what to
+ * know. Only "Critical" is spelled out; the rest read calmly. Rows are split by hairlines, no coloured borders.
+ */
+function AlertRow({ alert, first }: { alert: ParticipantAlert; first: boolean }) {
   const { colors } = useAppTheme();
   const meta = SEVERITY[alert.severity] ?? SEVERITY.info;
-  const { fg, bg } = toneColors(colors, meta.tone);
+  const { fg } = toneColors(colors, meta.tone);
   return (
-    <View style={[styles.alert, { backgroundColor: bg, borderLeftColor: fg }]}>
-      <Icon name={meta.icon} size={22} color={fg} />
+    <View
+      style={[styles.alertRow, !first && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }]}
+      accessible
+      accessibilityLabel={`${meta.label}: ${alert.title}. ${alert.details ?? ""}`}
+    >
+      <View style={[styles.alertDot, { backgroundColor: fg }]} />
       <View style={styles.flex}>
-        <AppText variant="caption" style={{ color: fg }}>
-          {[meta.label, alert.category].filter(Boolean).join(" · ")}
-        </AppText>
+        {alert.severity === "critical" && (
+          <AppText variant="caption" style={{ color: fg }}>
+            Critical
+          </AppText>
+        )}
         <AppText variant="headline">{alert.title}</AppText>
         {!!alert.details && (
           <AppText variant="callout" color="textSecondary">
@@ -274,31 +370,65 @@ function CarePlanTab({ sections }: { sections: SupportPlanSection[] }) {
     );
   }
 
+  return <CarePlanSections sections={sections} />;
+}
+
+/**
+ * The plan's sections as one list of headings that open in place, one at a time (opening one closes the other), so
+ * the worker finds a section without scrolling through the whole plan.
+ */
+function CarePlanSections({ sections }: { sections: SupportPlanSection[] }) {
+  const { colors } = useAppTheme();
+  const [open, setOpen] = useState<number | null>(null);
+
   return (
-    <View style={styles.tab}>
-      {sections.map((section, s) => (
-        <Section key={`${section.title}-${s}`} title={section.title}>
-          <Card padding={Space.md} style={styles.planCard}>
-            {(section.rows ?? []).map(([label, value], i) => (
-              <View key={`r-${i}`} style={styles.stackedRow}>
-                <AppText variant="subhead" color="textSecondary">
-                  {label}
-                </AppText>
-                <AppText variant="body">{value || "—"}</AppText>
+    <Card padding={0}>
+      {sections.map((section, s) => {
+        const isOpen = open === s;
+        const count = (section.rows ?? []).length + (section.tables ?? []).reduce((n, t) => n + t.rows.length, 0);
+        return (
+          <View key={`${section.title}-${s}`} style={s > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }}>
+            <Pressable
+              onPress={() => setOpen(isOpen ? null : s)}
+              style={({ pressed }) => [styles.planHead, pressed && { opacity: 0.7 }]}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: isOpen }}
+              accessibilityLabel={section.title}
+            >
+              <View style={styles.flex}>
+                <AppText variant="headline">{section.title}</AppText>
+                {!isOpen && count > 0 && (
+                  <AppText variant="caption" color="textSecondary">
+                    {count === 1 ? "1 item" : `${count} items`}
+                  </AppText>
+                )}
               </View>
-            ))}
-            {(section.tables ?? []).map((table, t) => (
-              <View key={`t-${t}`} style={styles.planTable}>
-                {!!table.label && <AppText variant="headline">{table.label}</AppText>}
-                {table.rows.map((row, r) => (
-                  <TableRowCard key={r} head={table.head} row={row} />
+              <Icon name={isOpen ? "chevron-up" : "chevron-down"} size={20} color={colors.textTertiary} />
+            </Pressable>
+            {isOpen && (
+              <View style={styles.planBody}>
+                {(section.rows ?? []).map(([label, value], i) => (
+                  <View key={`r-${i}`} style={styles.stackedRow}>
+                    <AppText variant="subhead" color="textSecondary">
+                      {label}
+                    </AppText>
+                    <AppText variant="body">{value || "—"}</AppText>
+                  </View>
+                ))}
+                {(section.tables ?? []).map((table, t) => (
+                  <View key={`t-${t}`} style={styles.planTable}>
+                    {!!table.label && <AppText variant="headline">{table.label}</AppText>}
+                    {table.rows.map((row, r) => (
+                      <TableRowCard key={r} head={table.head} row={row} />
+                    ))}
+                  </View>
                 ))}
               </View>
-            ))}
-          </Card>
-        </Section>
-      ))}
-    </View>
+            )}
+          </View>
+        );
+      })}
+    </Card>
   );
 }
 
@@ -530,14 +660,21 @@ const styles = StyleSheet.create({
   stackedRow: { gap: 2, paddingVertical: Space.sm },
   liveRow: { flexDirection: "row", alignItems: "center", gap: Space.sm },
   goalCard: { flexDirection: "row", alignItems: "flex-start", gap: Space.sm },
-  alert: {
+  alertRow: {
     flexDirection: "row",
     alignItems: "flex-start",
     gap: Space.sm,
-    padding: Space.md,
-    borderRadius: Radius.lg,
-    borderLeftWidth: 4,
+    paddingHorizontal: Space.md,
+    paddingVertical: Space.sm + 2,
   },
+  // Lines the dot up with the heading's first line.
+  alertDot: { width: 8, height: 8, borderRadius: 4, marginTop: 8 },
+  planHead: { flexDirection: "row", alignItems: "center", gap: Space.sm, minHeight: 52, paddingHorizontal: Space.md },
+  planBody: { paddingHorizontal: Space.md, paddingBottom: Space.md, gap: Space.xs },
+  shiftRow: { flexDirection: "row", alignItems: "center", gap: Space.sm, minHeight: 60, paddingVertical: Space.sm },
+  sheetBackdrop: { flex: 1, justifyContent: "flex-end" },
+  sheet: { borderTopLeftRadius: Radius.xl, borderTopRightRadius: Radius.xl, paddingHorizontal: Space.gutter, paddingTop: Space.md, maxHeight: "75%" },
+  sheetHandle: { alignSelf: "center", width: 36, height: 4, borderRadius: 2, marginBottom: Space.sm },
   planCard: { gap: Space.xs },
   planTable: { gap: Space.xs, paddingTop: Space.xs },
   tableRow: { borderRadius: Radius.sm, padding: Space.sm, gap: Space.xs },

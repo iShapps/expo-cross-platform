@@ -1,6 +1,7 @@
 import { postResource } from "@/api-actions/mutations";
 import type {
   ApiEnvelope,
+  NoteShift,
   ParticipantCard,
   ParticipantDetail,
   ParticipantNotesPage,
@@ -39,6 +40,15 @@ export async function getParticipant(id: number | string): Promise<ParticipantDe
     {},
   );
   return unwrap(res, "Couldn't load this person. Please try again.");
+}
+
+/** The worker's shifts with the person that can take a note now: running or completed, not yet approved. */
+export async function getNoteShifts(id: number | string): Promise<NoteShift[]> {
+  const res = await postResource<{}, ApiEnvelope<NoteShift[]>>(
+    `/hcp/participants/${id}/note-shifts`,
+    {},
+  );
+  return unwrap(res, "Couldn't load your shifts. Please try again.") ?? [];
 }
 
 /** This worker's own notes on the person, newest shift first (20 a page). */
