@@ -3,7 +3,9 @@ import {
   registerAuthExpiredHandler,
   setAuthExpiredSuppressed,
 } from "@/api-actions/error-utils";
+import { useConfigSettings } from "@/data-store/config-store";
 import { useProfileData } from "@/data-store/use-account-store";
+import { refreshTenantConfig } from "@/hooks/use-tenant-config";
 import { useTenantStore } from "@/data-store/use-tenant-store";
 import LoginCredentials, { Hcp, User } from "@/data-types/auth";
 import { TenantSummary } from "@/data-types/tenancy";
@@ -276,6 +278,14 @@ export function SessionProvider(props: React.PropsWithChildren) {
           params: { hcpId: String(result.data.id) },
         });
         return "onboarding";
+      }
+
+      // The organisation's set-up for the app arrives with the login (newer
+      // backends); common content refreshes it too.
+      if (result.data.tenant_config !== undefined) {
+        useConfigSettings
+          .getState()
+          .setTenantConfig(result.data.tenant_config ?? null);
       }
 
       // Save token and user data
@@ -561,6 +571,9 @@ export function SessionProvider(props: React.PropsWithChildren) {
             // the cached session gets wrongly treated as stale/revoked on
             // every single switch.
             useTenantStore.getState().setTenant(tenant, targetEmail);
+            // The previous organisation's set-up mustn't arrange this one's
+            // app: drop it now, reload it for the new tenant below.
+            useConfigSettings.getState().setTenantConfig(null);
 
             // Every real API call (every GET fetcher, every mutation) reads
             // its Authorization token from TokenStorage's "access_token"
@@ -609,6 +622,8 @@ export function SessionProvider(props: React.PropsWithChildren) {
               userJson: JSON.stringify(refreshedUser),
             });
             await onLoginSuccess(refreshedUser.id.toString());
+            // Common content (with tenant_config) for the new organisation.
+            void refreshTenantConfig();
 
             if (needsForcedPasswordReset(refreshedUser)) {
               router.replace("/force-password-reset");
@@ -632,6 +647,9 @@ export function SessionProvider(props: React.PropsWithChildren) {
         // if that HCP hasn't completed it there yet).
         await stopBackgroundTracking();
         useTenantStore.getState().setTenant(tenant, targetEmail);
+        // Its login (and common content) bring the new organisation's set-up.
+        useConfigSettings.getState().setTenantConfig(null);
+        void refreshTenantConfig();
         profileStore.clearDetails();
         queryClient.clear();
         setSession(null);
