@@ -165,7 +165,7 @@ export default function More() {
           name="more-availability"
           order={1}
           active={isFocused}
-          text="Turn this on to let facilities know you're available for new shifts — turn it off anytime you don't want new offers."
+          text="Turn this on to let the office know you're available for new shifts — turn it off anytime you don't want new offers."
         >
           <WalkthroughableView>
             <ListGroup title="Availability">
@@ -190,7 +190,7 @@ export default function More() {
           name="more-links"
           order={2}
           active={isFocused}
-          text="Manage your profile details, browse the facilities you work with, and adjust app settings here."
+          text="Manage your profile details, switch organisation, and adjust app settings here."
         >
           <WalkthroughableView>
             <ListGroup title="Account">
@@ -204,11 +204,6 @@ export default function More() {
                 icon="person-circle-outline"
                 title="Your profile"
                 onPress={() => router.push("/(main)/account")}
-              />
-              <ListRow
-                icon="map-outline"
-                title="Facilities"
-                onPress={() => router.push("/(main)/facilities")}
               />
               <ListRow
                 icon="settings-outline"

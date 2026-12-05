@@ -397,19 +397,24 @@ export const getRegistrationStatus = async (
 
 export function computeOnboardingStep(
   steps: RegistrationStatusResponse["data"]["steps"],
-): 1 | 2 | 3 | 4 | 5 {
+): 1 | 2 | 3 | 4 | 5 | 6 {
   // Personal details spans steps 1 and 2; always start at 1 when incomplete.
   if (steps.account_created && !steps.personal_details_complete) return 1;
 
   // if (steps.personal_details_complete && !steps.profession_selected) return 3;
   if (steps.personal_details_complete && !steps.documents_uploaded) return 4;
+  // Pay details (step 6) come after the documents. Only when the server says
+  // they're missing: older backends don't send the flag.
+  if (steps.documents_uploaded && steps.pay_details_complete === false) {
+    return 6;
+  }
   if (steps.documents_uploaded && !steps.registration_complete) return 5;
   return 5;
 }
 
 export function resolveOnboardingStep(
   data: RegistrationStatusResponse["data"],
-): 1 | 2 | 3 | 4 | 5 {
+): 1 | 2 | 3 | 4 | 5 | 6 {
   const step = computeOnboardingStep(data.steps);
   if ((step === 4 || step === 5) && data.missing_documents.general.length > 0) {
     return 4;

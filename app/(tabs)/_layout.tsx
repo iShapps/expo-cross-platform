@@ -5,6 +5,7 @@ import { Radii } from "@/constants/theme";
 import { useAppTheme } from "@/hooks/use-app-theme";
 import { useMissingDocuments } from "@/hooks/use-missing-documents";
 import { useAgreements } from "@/hooks/use-agreements";
+import { useShowsClients, useTerms } from "@/hooks/use-tenant-config";
 import { useIsFetching } from "@tanstack/react-query";
 import { BlurView } from "expo-blur";
 import { Tabs } from "expo-router";
@@ -75,6 +76,9 @@ export default function TabLayout() {
   // Documents holds contracts and policies too: what is left to sign counts.
   const { toSignCount: agreementsToSign } = useAgreements();
   const documentsBadge = missingDocuments + agreementsToSign;
+  // Arranged by capability: without tenant_config this is today's agency layout.
+  const showsClients = useShowsClients();
+  const terms = useTerms();
 
   // iOS: translucent blurred bar floating over content (screens already pad
   // their lists for it). Android: solid bar.
@@ -127,11 +131,21 @@ export default function TabLayout() {
           tabBarIcon: tabIcon("home", "home-outline"),
         }}
       />
+      {/* Providers (no broadcast, participants on): Clients takes the place of open Shifts. */}
+      <Tabs.Screen
+        name="clients"
+        options={{
+          title: terms.participant.plural,
+          tabBarIcon: tabIcon("people", "people-outline"),
+          href: showsClients ? undefined : null,
+        }}
+      />
       <Tabs.Screen
         name="shifts"
         options={{
           title: "Shifts",
           tabBarIcon: tabIcon("briefcase", "briefcase-outline"),
+          href: showsClients ? null : undefined,
         }}
       />
       <Tabs.Screen
