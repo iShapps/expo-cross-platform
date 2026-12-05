@@ -43,6 +43,9 @@ import { useFirstVisitTour } from "@/hooks/use-first-visit-tour";
 import { useMissingDocuments } from "@/hooks/use-missing-documents";
 import { useAgreements } from "@/hooks/use-agreements";
 import { useOneSignalSubscriptionStatus } from "@/hooks/use-one-signal";
+import { PayDetailsBanner } from "@/components/pay-details-banner";
+import { useParticipants } from "@/hooks/use-participants";
+import { useShowsClients, useTerms } from "@/hooks/use-tenant-config";
 import { getAvatarImageSource } from "@/utils/auth";
 import { getRegistrationStatus, TokenStorage } from "@/utils/auth-api";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
@@ -127,6 +130,9 @@ export default function HomeScreen() {
 
   const { actionCount: missingDocuments } = useMissingDocuments();
   const { toSignCount: agreementsToSign } = useAgreements();
+  const showsClients = useShowsClients();
+  const terms = useTerms();
+  const participants = useParticipants(showsClients && !!userDetails?.id);
 
   const isFocused = useIsFocused();
 
@@ -262,6 +268,7 @@ export default function HomeScreen() {
     // refetch dashboard data
     await refetch();
     queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    if (showsClients) queryClient.invalidateQueries({ queryKey: ["participants"] });
   };
 
   const handleLoadMore = () => {
@@ -305,14 +312,24 @@ export default function HomeScreen() {
     tone: Tone;
     onPress: () => void;
   }[] = [
-    {
-      key: "available",
-      label: "Available",
-      value: availableShifts,
-      icon: "flash-outline",
-      tone: "primary",
-      onPress: () => router.push("/(tabs)/shifts"),
-    },
+    // Providers (no open shifts): the people the worker supports instead.
+    showsClients
+      ? {
+          key: "clients",
+          label: terms.participant.plural,
+          value: participants.data?.length ?? 0,
+          icon: "people-outline",
+          tone: "primary",
+          onPress: () => router.navigate("/(tabs)/clients"),
+        }
+      : {
+          key: "available",
+          label: "Available",
+          value: availableShifts,
+          icon: "flash-outline",
+          tone: "primary",
+          onPress: () => router.push("/(tabs)/shifts"),
+        },
     {
       key: "upcoming",
       label: "Upcoming",
@@ -446,7 +463,9 @@ export default function HomeScreen() {
         order={1}
         active={isFocused}
         text={
-          '"Available" shows open shifts you can pick up, "Upcoming" shows shifts starting soon, and "My Shifts" is everything on your schedule. Tap any card to jump straight there.'
+          showsClients
+            ? `"${terms.participant.plural}" are the people you support, "Upcoming" shows shifts starting soon, and "My Shifts" is everything on your schedule. Tap any card to jump straight there.`
+            : '"Available" shows open shifts you can pick up, "Upcoming" shows shifts starting soon, and "My Shifts" is everything on your schedule. Tap any card to jump straight there.'
         }
       >
         <WalkthroughableView style={styles.statsRow}>
@@ -576,6 +595,11 @@ export default function HomeScreen() {
           <Icon name="chevron-forward" size={18} color={colors.textTertiary} />
         </PressableCard>
       )}
+
+      {/* Bank, super or tax declaration missing: shows nothing once they're all done. */}
+      <View style={styles.payDetails}>
+        <PayDetailsBanner />
+      </View>
 
       <SectionHeader
         title="Recent activity"
@@ -805,6 +829,10 @@ const getStyles = (colors: AppColors, isDark: boolean) =>
     },
 
     // Pending approval
+    payDetails: {
+      marginTop: Space.md,
+      marginHorizontal: Space.gutter,
+    },
     pendingCard: {
       flexDirection: "row",
       alignItems: "center",

@@ -13,6 +13,7 @@ import { AddressAutocomplete } from "@/components/address-autocomplete";
 import { AppButton, AppText, Icon, IconBadge } from "@/components/design";
 import { DocumentPreviewModal } from "@/components/document-preview-modal";
 import { DropdownField } from "@/components/dropdown-field";
+import { PayDetailsParts } from "@/components/pay-details-parts";
 import {
   elevation,
   FontFamily,
@@ -24,6 +25,7 @@ import {
 } from "@/constants/design";
 import { RegistrationStatusResponse } from "@/data-types/auth";
 import { useAppTheme } from "@/hooks/use-app-theme";
+import { useOpenPayDetails, usePayDetails } from "@/hooks/use-pay-details";
 import {
   getRegistrationStatus,
   resolveOnboardingStep,
@@ -69,11 +71,14 @@ import {
 } from "react-native-safe-area-context";
 import { useSession } from "./ctx";
 
-type OnboardingStepId = 1 | 2 | 3 | 4 | 5;
+type OnboardingStepId = 1 | 2 | 3 | 4 | 5 | 6;
+
+/** Pay details: after the documents, before the success screen. */
+const PAY_DETAILS_STEP: OnboardingStepId = 6;
 
 function parseOnboardingStep(value?: string): OnboardingStepId {
   const parsed = Number(value);
-  return parsed >= 1 && parsed <= 5 ? (parsed as OnboardingStepId) : 1;
+  return parsed >= 1 && parsed <= 6 ? (parsed as OnboardingStepId) : 1;
 }
 
 type UploadedFile = {
@@ -135,6 +140,12 @@ const steps: {
     title: "Professional documents",
     eyebrow: "Documents",
     icon: "document-text-outline",
+  },
+  {
+    id: 6,
+    title: "Pay details",
+    eyebrow: "Getting paid",
+    icon: "wallet-outline",
   },
 ];
 
@@ -255,8 +266,29 @@ export default function OnboardingScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hcpId]);
 
-  const activeIndex = visibleSteps.findIndex((step) => step.id === activeStep);
-  const activeStepMeta = visibleSteps[activeIndex] ?? visibleSteps[0];
+  // The Pay details step shows only when the server says they're missing (or
+  // the worker is on it). It's last, so indexes match visibleSteps.
+  const showPayStep =
+    activeStep === PAY_DETAILS_STEP ||
+    registrationStatus?.steps.pay_details_complete === false;
+  const onboardingSteps = showPayStep
+    ? visibleSteps
+    : visibleSteps.filter((step) => step.id !== PAY_DETAILS_STEP);
+  const activeIndex = onboardingSteps.findIndex(
+    (step) => step.id === activeStep,
+  );
+  const activeStepMeta = onboardingSteps[activeIndex] ?? onboardingSteps[0];
+
+  const {
+    details: payDetails,
+    missingParts: missingPayParts,
+    refetch: refetchPayDetails,
+    isLoading: isLoadingPayDetails,
+  } = usePayDetails({ enabled: activeStep === PAY_DETAILS_STEP });
+  const { open: openPayDetails, opening: isOpeningPayDetails } =
+    useOpenPayDetails();
+  // Set when the success screen opens: whether the server counts the worker as registered.
+  const registeredOnServerRef = useRef(false);
 
   // Fades/slides the step content in on every step change, forward or back.
   const stepAnim = useRef(new Animated.Value(0)).current;
@@ -292,6 +324,20 @@ export default function OnboardingScreen() {
     if (!token || !hcpId) return null;
     const status = await getRegistrationStatus(token, hcpId).catch(() => null);
     if (!status) return null;
+
+    if (
+      status.data.steps.registration_complete &&
+      status.data.steps.pay_details_complete === false
+    ) {
+      // Registered on the server (it never waits for pay details), but the
+      // app's Pay details step is still to do in this flow: stay for it. A
+      // later cold start follows the server and goes home (banner there).
+      setRegistrationStatus(status.data);
+      updateHcpRef.current({
+        app_registration_screen: String(PAY_DETAILS_STEP),
+      });
+      return status.data;
+    }
 
     if (status.data.steps.registration_complete) {
       // Already signed in with a valid session — no need to log out and
@@ -867,8 +913,16 @@ export default function OnboardingScreen() {
           }
         }
 
-        await refreshStatus();
-        const nextStep = visibleSteps[activeIndex + 1];
+        const freshStatus = await refreshStatus();
+        let nextStep: (typeof visibleSteps)[number] | undefined =
+          visibleSteps[activeIndex + 1];
+        // Pay details only when the server says they're missing.
+        if (
+          nextStep?.id === PAY_DETAILS_STEP &&
+          freshStatus?.steps.pay_details_complete !== false
+        ) {
+          nextStep = undefined;
+        }
         if (nextStep) {
           setActiveStep(nextStep.id);
         } else {
@@ -883,6 +937,39 @@ export default function OnboardingScreen() {
           "Error",
           err instanceof Error ? err.message : "Failed to upload documents.",
         );
+      } finally {
+        setIsSubmittingStep(false);
+      }
+      return;
+    }
+
+    if (activeStep === PAY_DETAILS_STEP) {
+      // Finishing needs bank, super and tax declaration done (the server's
+      // status decides; the pay details themselves are filled in on the
+      // secure page).
+      setIsSubmittingStep(true);
+      try {
+        const token = await TokenStorage.getToken();
+        const status =
+          token && hcpId
+            ? await getRegistrationStatus(token, hcpId).catch(() => null)
+            : null;
+        const payResult = await refetchPayDetails();
+        const payComplete =
+          status?.data.steps.pay_details_complete ??
+          payResult.data?.data?.complete ??
+          false;
+        if (!payComplete) {
+          Alert.alert(
+            "Pay details",
+            "Please fill in your bank account, super and tax declaration so you can be paid.",
+          );
+          return;
+        }
+        if (status) setRegistrationStatus(status.data);
+        registeredOnServerRef.current =
+          !!status?.data.steps.registration_complete;
+        setShowSuccess(true);
       } finally {
         setIsSubmittingStep(false);
       }
@@ -922,12 +1009,12 @@ export default function OnboardingScreen() {
             </View>
             <View style={styles.progressPill}>
               <AppText variant="caption" color="primaryStrong">
-                Step {activeIndex + 1} of {visibleSteps.length}
+                Step {activeIndex + 1} of {onboardingSteps.length}
               </AppText>
             </View>
           </View>
           <View style={styles.stepTrackerRow}>
-            {visibleSteps.map((step, index) => (
+            {onboardingSteps.map((step, index) => (
               <View
                 key={step.id}
                 style={[
@@ -1230,13 +1317,62 @@ export default function OnboardingScreen() {
                 theme={theme}
               />
             )}
+
+            {activeStep === PAY_DETAILS_STEP && (
+              <View style={styles.payStep}>
+                <AppText variant="callout" color="textSecondary">
+                  Add your bank account, super and tax declaration so you can
+                  be paid. They're filled in on a secure page, and we'll text
+                  you a code to confirm it's you.
+                </AppText>
+                {isLoadingPayDetails && !payDetails ? (
+                  <View style={styles.noticeBox}>
+                    <Icon name="sync" size={18} color={theme.primaryStrong} />
+                    <AppText variant="footnote" color="primaryStrong">
+                      Loading your pay details...
+                    </AppText>
+                  </View>
+                ) : (
+                  <PayDetailsParts details={payDetails} />
+                )}
+                {payDetails && !payDetails.can_update ? (
+                  <View style={styles.errorBox}>
+                    <Icon
+                      name="call-outline"
+                      size={18}
+                      color={theme.danger}
+                    />
+                    <AppText
+                      variant="footnote"
+                      color="danger"
+                      style={styles.flex}
+                    >
+                      We need an Australian mobile number on file to text you a
+                      code. Please contact the office to add your pay details.
+                    </AppText>
+                  </View>
+                ) : (
+                  !payDetails?.complete && (
+                    <AppButton
+                      title="Fill in"
+                      icon="open-outline"
+                      iconPosition="right"
+                      fullWidth
+                      loading={isOpeningPayDetails}
+                      disabled={isOpeningPayDetails || isLoadingPayDetails}
+                      onPress={() => void openPayDetails(missingPayParts)}
+                    />
+                  )
+                )}
+              </View>
+            )}
           </Animated.View>
         </ScrollView>
 
         <View style={styles.footer}>
           {activeStep === 1 ? (
             <View style={styles.stepDotsRow}>
-              {visibleSteps.map((step) => (
+              {onboardingSteps.map((step) => (
                 <View
                   key={step.id}
                   style={[
@@ -1261,8 +1397,18 @@ export default function OnboardingScreen() {
             />
           )}
           <AppButton
-            title={activeStep === 5 ? "Submit" : "Next"}
-            icon={activeStep === 5 ? "checkmark" : "arrow-forward"}
+            title={
+              activeStep === PAY_DETAILS_STEP
+                ? "Finish"
+                : activeStep === 5
+                ? "Submit"
+                : "Next"
+            }
+            icon={
+              activeStep === 5 || activeStep === PAY_DETAILS_STEP
+                ? "checkmark"
+                : "arrow-forward"
+            }
             iconPosition="right"
             loading={isBusy}
             disabled={isBusy}
@@ -1324,6 +1470,11 @@ export default function OnboardingScreen() {
               fullWidth
               style={styles.successButton}
               onPress={() => {
+                // After the Pay details step: the server already counts the
+                // worker as registered, so leave onboarding locally too.
+                if (registeredOnServerRef.current) {
+                  updateHcp({ app_registration_screen: "0" });
+                }
                 router.replace("/(tabs)");
               }}
             />
@@ -2095,6 +2246,10 @@ const getStyles = (theme: AppColors, isDark: boolean) =>
       backgroundColor: theme.primary,
     },
 
+    // Pay details step
+    payStep: {
+      gap: Space.md,
+    },
     // Success
     successOverlay: {
       flex: 1,

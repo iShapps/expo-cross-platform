@@ -19,6 +19,7 @@ import {
 } from "@/components/design";
 import { ShiftType, ShiftTypePill } from "@/components/shift-type-pill";
 import { ShiftDetailsSkeleton } from "@/components/skeletons";
+import { ShiftNotesCard } from "@/components/shift-notes-card";
 import { SwipeButton } from "@/components/swipe-button";
 import {
   elevation,
@@ -42,7 +43,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { BlurView } from "expo-blur";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -55,6 +56,8 @@ import {
 import { CopilotStep, walkthroughable } from "react-native-copilot";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { isParticipantShift, shiftRecipient } from "@/utils/shift-recipient";
+import { peopleNeedingNotes, shiftNotesQueryKey } from "@/utils/shift-notes";
+import type { IShiftNotesResponse } from "@/data-types/shift-notes";
 
 const WalkthroughableView = walkthroughable(View);
 
@@ -237,6 +240,8 @@ export default function ShiftDetails() {
     trackingMutation.isPending ||
     startShiftMutation.isPending;
   const isEnding = endShiftMutation.isPending;
+  // The "notes before you end" choice is open (keeps the swipe knob in place).
+  const [isChoosingEnd, setIsChoosingEnd] = useState(false);
   const isBusy = isAccepting || isStarting || isEnding;
 
   const openMaps = async () => {
@@ -380,13 +385,13 @@ export default function ShiftDetails() {
     }
   };
 
-  const handleEndShift = async () => {
-    if (!shift?.id) return;
+  const handleEndShift = async (): Promise<boolean> => {
+    if (!shift?.id) return false;
     try {
       const response = await endShiftMutation.mutateAsync(shift.id);
       if (!response.status) {
         showAlert("Shift not ended", response.message);
-        return;
+        return false;
       }
       showAlert("Success", response.message);
       profileStore.setAcceptedShift(null); // remove accepted shift from global state on end
@@ -404,6 +409,7 @@ export default function ShiftDetails() {
         queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
         queryClient.invalidateQueries({ queryKey: ["notifications"] }),
       ]);
+      return true;
       // router.push({
       //   pathname: "/review",
       //   params: {
@@ -414,12 +420,47 @@ export default function ShiftDetails() {
       //   },
       // });
     } catch (error) {
-      if (isAuthError(error)) return;
+      if (isAuthError(error)) return false;
       showAlert(
         "Error",
         error instanceof Error ? error.message : "Failed to end shift.",
       );
+      return false;
     }
+  };
+
+  /**
+   * Before ending a shift with people still owed a note: end without notes,
+   * or end and go straight to the notes. Never blocks ending: the end itself
+   * is handleEndShift, unchanged. Resolves at once when no note is owed.
+   */
+  const chooseEndWithNotes = (): Promise<"end" | "notes" | "cancel"> => {
+    const owed = peopleNeedingNotes(shift);
+    const notesData = shift?.id
+      ? queryClient.getQueryData<IShiftNotesResponse>(
+          shiftNotesQueryKey(shift.id),
+        )?.data
+      : null;
+    if (owed.length === 0 || notesData?.mode === "off") {
+      return Promise.resolve("end");
+    }
+    const who =
+      owed.length === 1 ? owed[0].name : `${owed.length} people on this shift`;
+    const optional = notesData?.mode === "optional";
+    return new Promise((resolve) => {
+      Alert.alert(
+        "Write your notes?",
+        `You haven't sent notes for ${who} yet.${
+          optional ? " Notes are optional." : ""
+        } You can end the shift and write them now, or write them later from this shift.`,
+        [
+          { text: "Cancel", style: "cancel", onPress: () => resolve("cancel") },
+          { text: "End without notes", onPress: () => resolve("end") },
+          { text: "End and write notes", onPress: () => resolve("notes") },
+        ],
+        { cancelable: true, onDismiss: () => resolve("cancel") },
+      );
+    });
   };
 
   // Test review formsheet navigation
@@ -651,6 +692,9 @@ export default function ShiftDetails() {
           <InfoRow label="Total hours" value={shift?.hours ?? "—"} isLast />
         </Card>
 
+        {/* Notes on the people the worker supports (hidden without people or with notes off) */}
+        {!!shift && <ShiftNotesCard shift={shift} />}
+
         {/* Notes */}
         <AppText
           variant="overline"
@@ -787,16 +831,26 @@ export default function ShiftDetails() {
               <SwipeButton
                 text="Swipe to End"
                 onSwipeComplete={async () => {
+                  setIsChoosingEnd(true);
                   try {
-                    await handleEndShift();
+                    const choice = await chooseEndWithNotes();
+                    if (choice === "cancel") return;
+                    const ended = await handleEndShift();
+                    if (ended && choice === "notes" && shift?.id) {
+                      router.push({
+                        pathname: "/(main)/shift-notes",
+                        params: { shiftId: String(shift.id) },
+                      });
+                    }
                   } catch {
                   } finally {
+                    setIsChoosingEnd(false);
                     setTimeout(() => endShiftMutation.reset(), 1500);
                   }
                 }}
                 disabled={isBusy}
                 tone="danger"
-                processing={isEnding}
+                processing={isEnding || isChoosingEnd}
                 completed={endShiftMutation.isSuccess}
               />
             )}

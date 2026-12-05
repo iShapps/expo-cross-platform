@@ -7,7 +7,6 @@ export default function MainLayout() {
     <Stack>
       <Stack.Screen name="[shiftId]" options={{ headerShown: false }} />
       <Stack.Screen name="account" options={{ headerShown: false }} />
-      <Stack.Screen name="facilities" options={{ headerShown: false }} />
       <Stack.Screen name="interviews" options={{ headerShown: false }} />
       <Stack.Screen name="settings" options={{ headerShown: false }} />
       <Stack.Screen
@@ -22,6 +21,9 @@ export default function MainLayout() {
       <Stack.Screen name="document-details" options={{ headerShown: false }} />
       <Stack.Screen name="missing-document" options={{ headerShown: false }} />
       <Stack.Screen name="agreement" options={{ headerShown: false }} />
+      <Stack.Screen name="client/[clientId]" options={{ headerShown: false }} />
+      <Stack.Screen name="shift-notes" options={{ headerShown: false }} />
+      <Stack.Screen name="pay-details" options={{ headerShown: false }} />
     </Stack>
   );
 }
