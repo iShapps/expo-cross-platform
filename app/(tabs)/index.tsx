@@ -47,6 +47,7 @@ import { FeedbackSurveyCard } from "@/components/feedback-survey-card";
 import { PayDetailsBanner } from "@/components/pay-details-banner";
 import { useParticipants } from "@/hooks/use-participants";
 import { useShowsClients, useTerms } from "@/hooks/use-tenant-config";
+import { useOpenPendingQuestion } from "@/hooks/use-agent-questions";
 import { getAvatarImageSource } from "@/utils/auth";
 import { getRegistrationStatus, TokenStorage } from "@/utils/auth-api";
 import { Animated, Pressable, StyleSheet, View } from "react-native";
@@ -136,6 +137,8 @@ export default function HomeScreen() {
   const participants = useParticipants(showsClients && !!userDetails?.id);
 
   const isFocused = useIsFocused();
+  // iShappsAI waiting on an answer (e.g. "Will you make it on time?"): open it full screen.
+  useOpenPendingQuestion(!!userDetails?.id);
 
   useFirstVisitTour(
     "dashboard",
