@@ -43,6 +43,7 @@ import { useFirstVisitTour } from "@/hooks/use-first-visit-tour";
 import { useMissingDocuments } from "@/hooks/use-missing-documents";
 import { useAgreements } from "@/hooks/use-agreements";
 import { useOneSignalSubscriptionStatus } from "@/hooks/use-one-signal";
+import { FeedbackSurveyCard } from "@/components/feedback-survey-card";
 import { PayDetailsBanner } from "@/components/pay-details-banner";
 import { useParticipants } from "@/hooks/use-participants";
 import { useShowsClients, useTerms } from "@/hooks/use-tenant-config";
@@ -600,6 +601,9 @@ export default function HomeScreen() {
       <View style={styles.payDetails}>
         <PayDetailsBanner />
       </View>
+
+      {/* A short survey from the iShapps team, at most one per app session. */}
+      <FeedbackSurveyCard isFocused={isFocused && !dashboardLoading} style={styles.payDetails} />
 
       <SectionHeader
         title="Recent activity"

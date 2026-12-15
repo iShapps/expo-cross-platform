@@ -24,6 +24,7 @@ export default function MainLayout() {
       <Stack.Screen name="client/[clientId]" options={{ headerShown: false }} />
       <Stack.Screen name="shift-notes" options={{ headerShown: false }} />
       <Stack.Screen name="pay-details" options={{ headerShown: false }} />
+      <Stack.Screen name="send-feedback" options={{ headerShown: false }} />
     </Stack>
   );
 }

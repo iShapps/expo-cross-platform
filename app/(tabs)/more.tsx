@@ -215,6 +215,16 @@ export default function More() {
           </WalkthroughableView>
         </CopilotStep>
 
+        <ListGroup title="Help">
+          <ListRow
+            icon="chatbubble-ellipses-outline"
+            title="Send feedback"
+            subtitle="Share an idea, a problem or a question with the iShapps team"
+            onPress={() => router.push("/(main)/send-feedback" as never)}
+            isLast
+          />
+        </ListGroup>
+
         <ListGroup>
           <ListRow
             icon="log-out-outline"
