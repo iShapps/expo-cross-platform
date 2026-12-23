@@ -79,7 +79,20 @@ export default function PayDetailsScreen() {
 
             <PayDetailsParts details={details} />
 
-            {details.can_update ? (
+            {complete && details.can_change === false ? (
+              // On file: changes go through the office (call, and they send the form by email).
+              <Card radius={Radius.lg} padding={Space.md} style={styles.notice}>
+                <Icon
+                  name="call-outline"
+                  size={20}
+                  color={colors.textSecondary}
+                />
+                <AppText variant="callout" style={styles.flex}>
+                  {details.change_message ??
+                    "To change your pay details, call the office and ask them to send you the pay details form."}
+                </AppText>
+              </Card>
+            ) : details.can_update ? (
               <>
                 <AppButton
                   title={complete ? "Update" : "Fill in"}
