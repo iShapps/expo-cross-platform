@@ -28,7 +28,10 @@ export interface IPayDetails {
   mobile: string | null;
   /** False when there's no Australian mobile on file for the SMS code. */
   can_update: boolean;
-}
+  /** False: details already on file are changed through the office, not here (older servers send nothing: true). */
+  can_change?: boolean;
+  /** What to tell them when they can't change them here (call the office, who send the form). */
+  change_message?: string | null;}
 
 export interface IPayDetailsResponse {
   status: boolean;

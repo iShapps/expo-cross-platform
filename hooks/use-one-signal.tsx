@@ -55,6 +55,10 @@ const initializeOneSignal = () => {
 
 const navigateForNotification = (data: NotificationAdditionalData) => {
   switch (data.notification_type) {
+    case "agent_question":
+      // iShappsAI asks something (e.g. "Will you make it on time?"): the question, full screen.
+      router.navigate({ pathname: "/question" as never, params: data.agent_question_id ? { id: String(data.agent_question_id) } : {} });
+      break;
     case "shifts":
       router.navigate(`/${data.shift_id.toString()}`);
       break;
