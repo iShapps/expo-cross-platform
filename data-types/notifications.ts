@@ -1,4 +1,5 @@
 export type NotificationType =
+  | "agent_question"
   | "agreements"
   | "documents"
   | "statement-details"
@@ -71,6 +72,8 @@ export interface NotificationAdditionalData {
   document_type: string | null;
   /** notification_type "agreements": the agreement to open. */
   agreement_id?: number | string;
+  /** notification_type "agent_question": iShappsAI's question to open full screen. */
+  agent_question_id?: number | string;
   tenant_id?: string;
   tenant_name?: string | null;
 }
