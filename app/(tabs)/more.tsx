@@ -19,6 +19,7 @@ import { useTenantStore } from "@/data-store/use-tenant-store";
 import { User } from "@/data-types/auth";
 import { useAppTheme } from "@/hooks/use-app-theme";
 import { useFirstVisitTour } from "@/hooks/use-first-visit-tour";
+import { usePayslips } from "@/hooks/use-payslips";
 import { useIsFocused } from "@react-navigation/native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
@@ -45,6 +46,8 @@ export default function More() {
 
 
   const isFocused = useIsFocused();
+  // Payslips show only when the agency turns them on and this worker is linked to the payroll system.
+  const { show: showPayslips } = usePayslips();
 
   useFirstVisitTour("more", isFocused && !!userDetails);
 
@@ -185,6 +188,24 @@ export default function More() {
             </ListGroup>
           </WalkthroughableView>
         </CopilotStep>
+
+        <ListGroup title="Pay">
+          {showPayslips && (
+            <ListRow
+              icon="receipt-outline"
+              title="Payslips"
+              subtitle="What you were paid, with your hours, tax and super"
+              onPress={() => router.push("/(main)/payslips" as never)}
+            />
+          )}
+          <ListRow
+            icon="wallet-outline"
+            title="Pay details"
+            subtitle="Bank account, super and tax declaration"
+            onPress={() => router.push("/(main)/pay-details")}
+            isLast
+          />
+        </ListGroup>
 
         <CopilotStep
           name="more-links"

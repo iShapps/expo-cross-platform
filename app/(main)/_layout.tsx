@@ -24,6 +24,8 @@ export default function MainLayout() {
       <Stack.Screen name="client/[clientId]" options={{ headerShown: false }} />
       <Stack.Screen name="shift-notes" options={{ headerShown: false }} />
       <Stack.Screen name="pay-details" options={{ headerShown: false }} />
+      <Stack.Screen name="payslips" options={{ headerShown: false }} />
+      <Stack.Screen name="payslip" options={{ headerShown: false }} />
       <Stack.Screen name="send-feedback" options={{ headerShown: false }} />
       {/* iShappsAI's question, full screen (docs/ishapps-ai-design.md). */}
       <Stack.Screen name="question" options={{ headerShown: false, presentation: "fullScreenModal", gestureEnabled: false }} />
