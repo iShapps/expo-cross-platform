@@ -62,8 +62,9 @@ export const getChat = (id: number) => chatRequest<ChatConversation>("GET", `/ch
 export const getChatMessages = (id: number, params: { before_id?: number; after_id?: number; limit?: number }) =>
   chatRequest<{ items: ChatMessage[]; has_more: boolean }>("GET", `/chat/conversations/${id}/messages${qs(params)}`);
 
-export const sendChatMessage = (id: number, body: string, clientUuid: string) =>
-  chatRequest<ChatMessage>("POST", `/chat/conversations/${id}/messages`, { body, client_uuid: clientUuid });
+/** replyToId: the message this one answers (shown as a quote above it). */
+export const sendChatMessage = (id: number, body: string, clientUuid: string, replyToId?: number | null) =>
+  chatRequest<ChatMessage>("POST", `/chat/conversations/${id}/messages`, { body, client_uuid: clientUuid, ...(replyToId ? { reply_to_id: replyToId } : {}) });
 
 export const markChatRead = (id: number, messageId: number) =>
   chatRequest<unknown>("POST", `/chat/conversations/${id}/read`, { message_id: messageId });

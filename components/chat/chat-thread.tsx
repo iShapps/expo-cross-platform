@@ -1,12 +1,15 @@
 import { deleteChatMessage, getChatMessages, markChatRead, sendChatMessage } from "@/api-queries/chat";
 import { AppText, Icon } from "@/components/design";
 import { FontFamily, Radius, Space } from "@/constants/design";
-import type { ChatMessage } from "@/data-types/chat";
+import type { ChatMessage, ChatQuote } from "@/data-types/chat";
 import { useAppTheme } from "@/hooks/use-app-theme";
 import { CHAT_KEYS, onChatResync, onChatSignal } from "@/hooks/use-chat";
 import { useIsFocused } from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
+import * as Haptics from "expo-haptics";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import {
   ActivityIndicator,
   Alert,
@@ -32,7 +35,10 @@ interface Pending {
   body: string;
   status: "sending" | "failed";
   created_at: string;
+  reply_to: ChatQuote | null;
 }
+
+const quoteOf = (m: ChatMessage): ChatQuote => ({ id: m.id, sender_name: m.sender.name, from_me: m.from_me, body: m.body, deleted: m.deleted });
 
 type Row =
   | { kind: "message"; key: string; m: ChatMessage }
@@ -50,8 +56,9 @@ interface Props {
 
 /**
  * One conversation, newest at the bottom (an inverted list): older messages load as you scroll up, a sent message
- * shows at once (Not sent · Tap to retry, with the same id), long-press your own to delete it. Read is marked only
- * while this screen is in front, the app is active and the newest message is on screen.
+ * shows at once (Not sent · Tap to retry, with the same id). Swipe a message right to reply (it's quoted above
+ * yours; tap a quote to go to it); long-press for Reply, and Delete on your own. Read is marked only while this
+ * screen is in front, the app is active and the newest message is on screen.
  */
 export function ChatThread({ conversationId, placeholder, showNames, bottomInset = 0 }: Props) {
   const { colors } = useAppTheme();
@@ -67,6 +74,9 @@ export function ChatThread({ conversationId, placeholder, showNames, bottomInset
   const [atBottom, setAtBottom] = useState(true);
   const [unseen, setUnseen] = useState(false);
   const [active, setActive] = useState(AppState.currentState === "active");
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [highlight, setHighlight] = useState<number | null>(null);
+  const input = useRef<TextInput>(null);
   const list = useRef<FlatList<Row>>(null);
   const held = useRef<ChatMessage[]>([]);
   held.current = messages;
@@ -102,6 +112,7 @@ export function ChatThread({ conversationId, placeholder, showNames, bottomInset
     setMessages([]);
     setPending([]);
     setDraft(drafts.get(conversationId) ?? "");
+    setReplyTo(null);
     lastRead.current = 0;
     void loadNewest();
   }, [conversationId, loadNewest]);
@@ -176,7 +187,7 @@ export function ChatThread({ conversationId, placeholder, showNames, bottomInset
 
   const deliver = useCallback(async (p: Pending) => {
     try {
-      merge([await sendChatMessage(conversationId, p.body, p.client_uuid)]);
+      merge([await sendChatMessage(conversationId, p.body, p.client_uuid, p.reply_to?.id)]);
       qc.invalidateQueries({ queryKey: CHAT_KEYS.all });
     } catch {
       setPending((prev) => prev.map((x) => (x.client_uuid === p.client_uuid ? { ...x, status: "failed" } : x)));
@@ -186,9 +197,10 @@ export function ChatThread({ conversationId, placeholder, showNames, bottomInset
   const send = () => {
     const body = draft.trim();
     if (!body || body.length > MAX) return;
-    const p: Pending = { client_uuid: newUuid(), body, status: "sending", created_at: new Date().toISOString() };
+    const p: Pending = { client_uuid: newUuid(), body, status: "sending", created_at: new Date().toISOString(), reply_to: replyTo ? quoteOf(replyTo) : null };
     setPending((prev) => [...prev, p]);
     setDraft("");
+    setReplyTo(null);
     drafts.delete(conversationId);
     list.current?.scrollToOffset({ offset: 0, animated: true });
     void deliver(p);
@@ -197,6 +209,30 @@ export function ChatThread({ conversationId, placeholder, showNames, bottomInset
   const retry = (p: Pending) => {
     setPending((prev) => prev.map((x) => (x.client_uuid === p.client_uuid ? { ...x, status: "sending" } : x)));
     void deliver({ ...p, status: "sending" });
+  };
+
+  const startReply = (m: ChatMessage) => {
+    setReplyTo(m);
+    input.current?.focus();
+  };
+
+  /** Long-press: Reply, and Delete on your own messages. */
+  const actions = (m: ChatMessage) => {
+    if (m.deleted) return;
+    Alert.alert("Message", undefined, [
+      { text: "Reply", onPress: () => startReply(m) },
+      ...(m.from_me ? [{ text: "Delete", style: "destructive" as const, onPress: () => askDelete(m) }] : []),
+      { text: "Cancel", style: "cancel" as const },
+    ]);
+  };
+
+  /** Tap a quote: go to the original (if it's loaded) and highlight it for a moment. */
+  const jumpTo = (id: number) => {
+    const index = rows.findIndex((r) => r.kind === "message" && r.m.id === id);
+    if (index < 0) return;
+    list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+    setHighlight(id);
+    setTimeout(() => setHighlight((h) => (h === id ? null : h)), 1600);
   };
 
   const askDelete = (m: ChatMessage) => {
@@ -249,6 +285,7 @@ export function ChatThread({ conversationId, placeholder, showNames, bottomInset
       return (
         <View style={[styles.bubbleRow, styles.right]}>
           <View style={[styles.bubble, { backgroundColor: colors.primarySoft, opacity: item.p.status === "sending" ? 0.7 : 1 }]}>
+            {item.p.reply_to && <Quote q={item.p.reply_to} />}
             <AppText variant="body">{item.p.body}</AppText>
           </View>
           {item.p.status === "sending" ? (
@@ -271,18 +308,27 @@ export function ChatThread({ conversationId, placeholder, showNames, bottomInset
         {showNames && !right && !sameAsAbove && !!m.sender.name && (
           <AppText variant="caption" style={[styles.name, { color: colors.primaryStrong }]}>{m.sender.name}</AppText>
         )}
-        <Pressable
-          onLongPress={m.from_me && !m.deleted ? () => askDelete(m) : undefined}
-          delayLongPress={350}
-          accessibilityHint={m.from_me && !m.deleted ? "Long-press to delete" : undefined}
-          style={[styles.bubble, right ? { backgroundColor: colors.primarySoft } : { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: StyleSheet.hairlineWidth }]}
-        >
-          {m.deleted ? (
-            <AppText variant="footnote" color="textSecondary" style={styles.deleted}>This message was deleted</AppText>
-          ) : (
-            <AppText variant="body" selectable>{m.body}</AppText>
-          )}
-        </Pressable>
+        <SwipeToReply enabled={!m.deleted} onReply={() => startReply(m)}>
+          <Pressable
+            onLongPress={!m.deleted ? () => actions(m) : undefined}
+            delayLongPress={350}
+            accessibilityHint={!m.deleted ? (m.from_me ? "Swipe right to reply. Long-press to reply or delete" : "Swipe right or long-press to reply") : undefined}
+            accessibilityActions={!m.deleted ? [{ name: "activate", label: "Reply" }] : undefined}
+            onAccessibilityAction={() => startReply(m)}
+            style={[
+              styles.bubble,
+              right ? { backgroundColor: colors.primarySoft } : { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: StyleSheet.hairlineWidth },
+              highlight === m.id && { borderColor: colors.warning, borderWidth: 2 },
+            ]}
+          >
+            {m.reply_to && !m.deleted && <Quote q={m.reply_to} onPress={() => jumpTo(m.reply_to!.id)} />}
+            {m.deleted ? (
+              <AppText variant="footnote" color="textSecondary" style={styles.deleted}>This message was deleted</AppText>
+            ) : (
+              <AppText variant="body" selectable>{m.body}</AppText>
+            )}
+          </Pressable>
+        </SwipeToReply>
         <AppText variant="caption" color="textTertiary" style={styles.time}>{timeOf(m.created_at)}</AppText>
       </View>
     );
@@ -316,6 +362,7 @@ export function ChatThread({ conversationId, placeholder, showNames, bottomInset
             onEndReached={() => void loadOlder()}
             onEndReachedThreshold={0.3}
             keyboardShouldPersistTaps="handled"
+            onScrollToIndexFailed={(info) => list.current?.scrollToOffset({ offset: info.averageItemLength * info.index, animated: true })}
             contentContainerStyle={styles.listContent}
             ListFooterComponent={loadingOlder ? <ActivityIndicator style={styles.older} color={colors.primary} /> : null}
           />
@@ -332,8 +379,18 @@ export function ChatThread({ conversationId, placeholder, showNames, bottomInset
           </Pressable>
         )}
 
-        <View style={[styles.composer, { backgroundColor: colors.surface, borderTopColor: colors.border, paddingBottom: Space.sm + bottomInset }]}>
+        {replyTo && (
+          <View style={[styles.replyBar, { backgroundColor: colors.surface, borderTopColor: colors.border }]}>
+            <Icon name="arrow-undo" size={18} color={colors.primaryStrong} />
+            <View style={styles.flex}><Quote q={quoteOf(replyTo)} /></View>
+            <Pressable onPress={() => setReplyTo(null)} accessibilityRole="button" accessibilityLabel="Cancel reply" hitSlop={10}>
+              <Icon name="close" size={20} color={colors.textSecondary} />
+            </Pressable>
+          </View>
+        )}
+        <View style={[styles.composer, { backgroundColor: colors.surface, borderTopColor: colors.border, borderTopWidth: replyTo ? 0 : StyleSheet.hairlineWidth, paddingBottom: Space.sm + bottomInset }]}>
           <TextInput
+            ref={input}
             value={draft}
             onChangeText={(v) => { setDraft(v); drafts.set(conversationId, v); }}
             placeholder={placeholder}
@@ -355,6 +412,51 @@ export function ChatThread({ conversationId, placeholder, showNames, bottomInset
         </View>
       </View>
     </KeyboardAvoidingView>
+  );
+}
+
+/** A quoted message: who wrote it and its first lines, with a coloured bar. */
+function Quote({ q, onPress }: { q: ChatQuote; onPress?: () => void }) {
+  const { colors } = useAppTheme();
+  const body = q.deleted || q.body === null ? "This message was deleted" : q.body;
+  return (
+    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined}
+      accessibilityLabel={onPress ? `Replying to ${q.from_me ? "you" : q.sender_name ?? "a message"}. Go to the message` : undefined}
+      style={[styles.quote, { borderLeftColor: colors.primary, backgroundColor: colors.surfaceSunken }]}>
+      <AppText variant="caption" style={{ color: colors.primaryStrong, fontFamily: FontFamily.semibold }}>{q.from_me ? "You" : q.sender_name ?? "Someone"}</AppText>
+      <AppText variant="footnote" color="textSecondary" numberOfLines={2} style={q.deleted ? styles.deleted : undefined}>{body}</AppText>
+    </Pressable>
+  );
+}
+
+/** Swipe a bubble right to reply: it follows the finger a little, then springs back (a tap of haptics on reply). */
+function SwipeToReply({ enabled, onReply, children }: { enabled: boolean; onReply: () => void; children: React.ReactNode }) {
+  const { colors } = useAppTheme();
+  const x = useSharedValue(0);
+  const pan = Gesture.Pan()
+    .runOnJS(true)
+    .enabled(enabled)
+    .activeOffsetX(14)
+    .failOffsetY([-12, 12])
+    .onUpdate((e) => { x.value = Math.max(0, Math.min(e.translationX, 80)); })
+    .onEnd(() => {
+      if (x.value > 56) {
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined);
+        onReply();
+      }
+      x.value = withSpring(0);
+    });
+  const moved = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  const hint = useAnimatedStyle(() => ({ opacity: Math.min(x.value / 56, 1) }));
+  return (
+    <GestureDetector gesture={pan}>
+      <View>
+        <Animated.View style={[styles.swipeHint, hint]} pointerEvents="none">
+          <Icon name="arrow-undo" size={18} color={colors.primaryStrong} />
+        </Animated.View>
+        <Animated.View style={moved}>{children}</Animated.View>
+      </View>
+    </GestureDetector>
   );
 }
 
@@ -403,6 +505,12 @@ const styles = StyleSheet.create({
   name: { fontFamily: FontFamily.semibold, marginBottom: 4, marginLeft: 4 },
   bubble: { paddingHorizontal: Space.md, paddingVertical: Space.sm + 2, borderRadius: Radius.xl },
   deleted: { fontStyle: "italic" },
+  quote: { borderLeftWidth: 3, borderRadius: Radius.md, paddingHorizontal: Space.sm, paddingVertical: 6, marginBottom: 6 },
+  swipeHint: { position: "absolute", left: 4, top: 0, bottom: 0, justifyContent: "center" },
+  replyBar: {
+    flexDirection: "row", alignItems: "center", gap: Space.sm, paddingHorizontal: Space.md, paddingTop: Space.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   time: { marginTop: 4, marginHorizontal: 4 },
   unseen: {
     position: "absolute", alignSelf: "center", bottom: 96, flexDirection: "row", alignItems: "center", gap: 6,

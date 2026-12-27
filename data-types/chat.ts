@@ -49,6 +49,16 @@ export interface ChatMessage {
   from_me: boolean;
   from_my_side: boolean;
   created_at: string | null;
+  /** The message this one replies to, as a short quote (a deleted one has no body). Missing on older servers. */
+  reply_to?: ChatQuote | null;
+}
+
+export interface ChatQuote {
+  id: number;
+  sender_name: string | null;
+  from_me: boolean;
+  body: string | null;
+  deleted: boolean;
 }
 
 export interface ChatListData {
