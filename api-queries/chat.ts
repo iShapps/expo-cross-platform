@@ -1,0 +1,74 @@
+import { apiRequest, ApiRequestError } from "@/api-actions/api-client";
+import { extractApiErrorMessage, isUnauthorizedStatus, notifyAuthExpired } from "@/api-actions/error-utils";
+import type { ChatConversation, ChatEnvelope, ChatListData, ChatMessage } from "@/data-types/chat";
+import { TokenStorage } from "@/utils/auth-api";
+import { getTenantHeaders } from "@/utils/tenant-header";
+
+const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL;
+
+export class ChatApiError extends Error {
+  constructor(message: string, public statusCode?: number) {
+    super(message);
+    this.name = "ChatApiError";
+  }
+}
+
+/** The chat routes (`chat/...`, new, not v2): the v2 envelope, failures as {status:false}. */
+async function chatRequest<T>(method: "GET" | "POST" | "DELETE", endpoint: string, body?: unknown): Promise<T> {
+  const token = await TokenStorage.getToken();
+  const headers: Record<string, unknown> = { ...getTenantHeaders() };
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  try {
+    const { data } = await apiRequest<ChatEnvelope<T>>({
+      url: `${API_BASE_URL}${endpoint}`,
+      endpoint: endpoint.split("?")[0],
+      method,
+      headers,
+      body,
+      timeoutMs: 20000,
+      retryOnAndroidNetworkError: method === "GET",
+    });
+    if (!data || data.status !== true) {
+      throw new ChatApiError(data?.message || "Chat isn't available right now.");
+    }
+    return data.data;
+  } catch (e) {
+    if (e instanceof ChatApiError) throw e;
+    if (e instanceof ApiRequestError) {
+      const message = e.kind === "server" ? extractApiErrorMessage(e.details.data, "Chat isn't available right now.") : e.details.userMessage;
+      if (e.kind === "server" && isUnauthorizedStatus(e.details.statusCode)) {
+        await notifyAuthExpired({ message, statusCode: e.details.statusCode ?? 0 });
+      }
+      throw new ChatApiError(message, e.details.statusCode);
+    }
+    throw new ChatApiError(e instanceof Error ? e.message : "Chat isn't available right now.");
+  }
+}
+
+const qs = (params: Record<string, number | undefined>) => {
+  const parts = Object.entries(params).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${v}`);
+  return parts.length ? `?${parts.join("&")}` : "";
+};
+
+export const getChats = () => chatRequest<ChatListData>("GET", "/chat/conversations");
+
+/** The worker's own chat with the office (created if needed), or a direct chat with another worker. */
+export const openOfficeChat = () => chatRequest<ChatConversation>("POST", "/chat/conversations", { type: "office" });
+export const openDirectChat = (userId: number) => chatRequest<ChatConversation>("POST", "/chat/conversations", { type: "direct", user_id: userId });
+
+export const getChat = (id: number) => chatRequest<ChatConversation>("GET", `/chat/conversations/${id}`);
+
+export const getChatMessages = (id: number, params: { before_id?: number; after_id?: number; limit?: number }) =>
+  chatRequest<{ items: ChatMessage[]; has_more: boolean }>("GET", `/chat/conversations/${id}/messages${qs(params)}`);
+
+export const sendChatMessage = (id: number, body: string, clientUuid: string) =>
+  chatRequest<ChatMessage>("POST", `/chat/conversations/${id}/messages`, { body, client_uuid: clientUuid });
+
+export const markChatRead = (id: number, messageId: number) =>
+  chatRequest<unknown>("POST", `/chat/conversations/${id}/read`, { message_id: messageId });
+
+export const deleteChatMessage = (id: number, messageId: number) =>
+  chatRequest<ChatMessage>("DELETE", `/chat/conversations/${id}/messages/${messageId}`);
+
+export const getChatUnread = () => chatRequest<{ total: number }>("GET", "/chat/unread-count");

@@ -1,6 +1,7 @@
 export type NotificationType =
   | "agent_question"
   | "agreements"
+  | "chat"
   | "documents"
   | "statement-details"
   | "shifts"
@@ -74,6 +75,8 @@ export interface NotificationAdditionalData {
   agreement_id?: number | string;
   /** notification_type "agent_question": iShappsAI's question to open full screen. */
   agent_question_id?: number | string;
+  /** notification_type "chat": the conversation to open. */
+  conversation_id?: number | string;
   tenant_id?: string;
   tenant_name?: string | null;
 }

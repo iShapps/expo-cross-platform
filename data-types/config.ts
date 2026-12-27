@@ -43,6 +43,8 @@ export interface TenantConfig {
   /** Switched-on modules, e.g. "participants", "hrm", "ndis". */
   modules?: string[];
   terms?: Partial<Record<TenantTermKey, Partial<TenantTerm>>>;
+  /** Live updates (in-app chat): the public key; host/port/scheme only when testing locally. null = off. */
+  realtime?: { key: string; host?: string; port?: number; scheme?: "ws" | "wss" } | null;
 }
 
 export interface IConfiguration {

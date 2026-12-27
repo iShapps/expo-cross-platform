@@ -1,0 +1,49 @@
+/** In-app chat (backend docs/chat-design.md). Times are UTC instants ("…Z"). */
+
+export interface ChatParty {
+  type: "worker" | "facility" | "office";
+  id: number | null;
+  name: string;
+  subtitle: string | null;
+  avatar_url: string | null;
+}
+
+export interface ChatConversation {
+  /** Null for the office before anyone has written (opened on first use). */
+  id: number | null;
+  type: "office" | "direct";
+  party: ChatParty;
+  last_message: {
+    body: string | null;
+    deleted: boolean;
+    sender_name: string | null;
+    from_me: boolean;
+    created_at: string | null;
+  } | null;
+  unread_count: number;
+}
+
+export interface ChatMessage {
+  id: number;
+  conversation_id: number;
+  client_uuid: string;
+  body: string | null;
+  deleted: boolean;
+  sender: { id: number; name: string | null };
+  sender_side: "office" | "party" | null;
+  from_me: boolean;
+  from_my_side: boolean;
+  created_at: string | null;
+}
+
+export interface ChatListData {
+  items: ChatConversation[];
+  /** Whether the organisation lets workers chat with each other (else Chats is the office). */
+  worker_to_worker: boolean;
+}
+
+export interface ChatEnvelope<T> {
+  status: boolean;
+  message?: string;
+  data: T;
+}

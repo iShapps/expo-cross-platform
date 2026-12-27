@@ -6,6 +6,7 @@ import {
   NotificationAdditionalData,
 } from "@/data-types/notifications";
 import { debug, error, warn } from "@/utils/logger";
+import { queryClient } from "@/utils/query-client";
 import {
   decrementOneSignalListeners,
   incrementOneSignalListeners,
@@ -62,6 +63,15 @@ const navigateForNotification = (data: NotificationAdditionalData) => {
     case "shifts":
       // from=push: the shift screen tells the office, once, that it was opened (the live broadcast feed).
       router.navigate({ pathname: `/${data.shift_id.toString()}` as never, params: { from: "push" } });
+      break;
+    case "chat":
+      // In-app chat: the conversation; Back goes to Chats (the chat screen falls back to it on a cold start).
+      if (data.conversation_id) {
+        router.navigate("/(tabs)/chats" as never);
+        router.push(`/chat/${String(data.conversation_id)}` as never);
+      } else {
+        router.navigate("/(tabs)/chats" as never);
+      }
       break;
     case "agreements":
       // A policy to read and sign: straight to it.
@@ -134,6 +144,13 @@ const handleNotificationClick = (event: NotificationClickEvent) => {
 
 const handleForegroundNotification = (event: NotificationWillDisplayEvent) => {
   debug("Notification received in foreground:", event);
+  // Chat while the app is open: no banner (the Chats badge and the open chat update live); every other push shows.
+  const data = event.getNotification().additionalData as NotificationAdditionalData | undefined;
+  if (data?.notification_type === "chat") {
+    event.preventDefault();
+    void queryClient.invalidateQueries({ queryKey: ["chat"] });
+    return;
+  }
   event.getNotification().display();
 };
 
