@@ -21,7 +21,22 @@ export interface ChatConversation {
     created_at: string | null;
   } | null;
   unread_count: number;
+  /** A chat with another worker: whether you blocked them (never whether they blocked you). */
+  blocked?: boolean;
 }
+
+/** Someone you can start a chat with: an approved worker who shares one of your professions. */
+export interface ChatContact {
+  user_id: number;
+  name: string;
+  /** The professions you share. */
+  subtitle: string | null;
+  avatar_url: string | null;
+  /** Your chat with them, if you've chatted before. */
+  conversation_id: number | null;
+}
+
+export type ChatReportReason = "harassment" | "inappropriate" | "spam" | "other";
 
 export interface ChatMessage {
   id: number;

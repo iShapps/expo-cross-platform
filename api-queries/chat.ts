@@ -1,6 +1,6 @@
 import { apiRequest, ApiRequestError } from "@/api-actions/api-client";
 import { extractApiErrorMessage, isUnauthorizedStatus, notifyAuthExpired } from "@/api-actions/error-utils";
-import type { ChatConversation, ChatEnvelope, ChatListData, ChatMessage } from "@/data-types/chat";
+import type { ChatContact, ChatConversation, ChatEnvelope, ChatListData, ChatMessage, ChatReportReason } from "@/data-types/chat";
 import { TokenStorage } from "@/utils/auth-api";
 import { getTenantHeaders } from "@/utils/tenant-header";
 
@@ -72,3 +72,15 @@ export const deleteChatMessage = (id: number, messageId: number) =>
   chatRequest<ChatMessage>("DELETE", `/chat/conversations/${id}/messages/${messageId}`);
 
 export const getChatUnread = () => chatRequest<{ total: number }>("GET", "/chat/unread-count");
+
+/** Workers you can start a chat with (approved, sharing one of your professions), by name. */
+export const getChatContacts = (search: string) =>
+  chatRequest<{ items: ChatContact[] }>("GET", `/chat/contacts${search ? `?search=${encodeURIComponent(search)}` : ""}`);
+
+/** Blocks quietly: they can still write, but you never get those messages, and they aren't told. */
+export const blockChat = (id: number) => chatRequest<ChatConversation>("POST", `/chat/conversations/${id}/block`);
+export const unblockChat = (id: number) => chatRequest<ChatConversation>("DELETE", `/chat/conversations/${id}/block`);
+
+/** Reports a chat with another worker: the office can then read it, and they're blocked. */
+export const reportChat = (id: number, reason: ChatReportReason, note?: string) =>
+  chatRequest<ChatConversation>("POST", `/chat/conversations/${id}/report`, { reason, note: note || undefined });

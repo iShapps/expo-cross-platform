@@ -1,11 +1,12 @@
 import { openOfficeChat } from "@/api-queries/chat";
 import { ChatThread, timeOf } from "@/components/chat/chat-thread";
-import { AppText, Avatar, Card, EmptyState, Icon } from "@/components/design";
+import { AppButton, AppText, Avatar, Card, EmptyState, Icon } from "@/components/design";
 import TabsHeader from "@/components/shared/tabs-header";
 import { FontFamily, Radius, Space } from "@/constants/design";
 import type { ChatConversation } from "@/data-types/chat";
 import { useAppTheme } from "@/hooks/use-app-theme";
 import { CHAT_KEYS, useChatEnabled, useChatList } from "@/hooks/use-chat";
+import { useTerms } from "@/hooks/use-tenant-config";
 import { useBottomTabBarHeight } from "@react-navigation/bottom-tabs";
 import { useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
@@ -20,6 +21,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
  */
 export default function ChatsTab() {
   const enabled = useChatEnabled();
+  const terms = useTerms();
   const { colors } = useAppTheme();
   const qc = useQueryClient();
   const list = useChatList();
@@ -79,15 +81,20 @@ export default function ChatsTab() {
             <Card padding={0} radius={Radius.xl} raised>
               <Row c={office ?? officeFallback()} onPress={() => officeId && router.push(`/chat/${officeId}` as never)} office />
             </Card>
-            {others.length > 0 && (
-              <>
-                <AppText variant="headline" style={styles.section}>Workers</AppText>
-                <Card padding={0} radius={Radius.xl}>
-                  {others.map((c, i) => (
-                    <Row key={c.id ?? i} c={c} last={i === others.length - 1} onPress={() => c.id && router.push(`/chat/${c.id}` as never)} />
-                  ))}
-                </Card>
-              </>
+            <View style={styles.sectionRow}>
+              <AppText variant="headline" style={styles.flex}>{terms.worker.plural}</AppText>
+              <AppButton title="New chat" variant="outline" onPress={() => router.push("/chat/new" as never)} style={styles.newButton} />
+            </View>
+            {others.length > 0 ? (
+              <Card padding={0} radius={Radius.xl}>
+                {others.map((c, i) => (
+                  <Row key={c.id ?? i} c={c} last={i === others.length - 1} onPress={() => c.id && router.push(`/chat/${c.id}` as never)} />
+                ))}
+              </Card>
+            ) : (
+              <AppText variant="footnote" color="textSecondary" style={styles.hint}>
+                {`Message other ${terms.worker.plural.toLowerCase()} who share one of your professions. These chats are private unless one of you reports it.`}
+              </AppText>
             )}
           </>
         )}
@@ -153,7 +160,9 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center" },
   content: { paddingHorizontal: Space.md, gap: Space.sm },
-  section: { marginTop: Space.lg, marginBottom: Space.xs, marginLeft: Space.xs },
+  sectionRow: { flexDirection: "row", alignItems: "center", gap: Space.sm, marginTop: Space.lg, marginBottom: Space.xs, marginLeft: Space.xs },
+  newButton: { minWidth: 120 },
+  hint: { marginHorizontal: Space.xs },
   officeHeader: { flexDirection: "row", alignItems: "center", gap: Space.md, paddingHorizontal: Space.md, paddingVertical: Space.md, borderBottomWidth: StyleSheet.hairlineWidth },
   officeIcon: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   row: { flexDirection: "row", alignItems: "center", gap: Space.md, paddingHorizontal: Space.md, paddingVertical: Space.md },

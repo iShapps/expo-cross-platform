@@ -25,6 +25,7 @@ export default function MainLayout() {
       <Stack.Screen name="shift-notes" options={{ headerShown: false }} />
       <Stack.Screen name="pay-details" options={{ headerShown: false }} />
       <Stack.Screen name="payslips" options={{ headerShown: false }} />
+      <Stack.Screen name="chat/new" options={{ headerShown: false }} />
       <Stack.Screen name="chat/[conversationId]" options={{ headerShown: false }} />
       <Stack.Screen name="payslip" options={{ headerShown: false }} />
       <Stack.Screen name="send-feedback" options={{ headerShown: false }} />
