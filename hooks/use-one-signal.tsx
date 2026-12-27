@@ -60,7 +60,8 @@ const navigateForNotification = (data: NotificationAdditionalData) => {
       router.navigate({ pathname: "/question" as never, params: data.agent_question_id ? { id: String(data.agent_question_id) } : {} });
       break;
     case "shifts":
-      router.navigate(`/${data.shift_id.toString()}`);
+      // from=push: the shift screen tells the office, once, that it was opened (the live broadcast feed).
+      router.navigate({ pathname: `/${data.shift_id.toString()}` as never, params: { from: "push" } });
       break;
     case "agreements":
       // A policy to read and sign: straight to it.
