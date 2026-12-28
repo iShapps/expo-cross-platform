@@ -20,6 +20,10 @@ import { User } from "@/data-types/auth";
 import { useAppTheme } from "@/hooks/use-app-theme";
 import { useFirstVisitTour } from "@/hooks/use-first-visit-tour";
 import { usePayslips } from "@/hooks/use-payslips";
+import { useAgreements } from "@/hooks/use-agreements";
+import { useChatEnabled } from "@/hooks/use-chat";
+import { useMissingDocuments } from "@/hooks/use-missing-documents";
+import { Icon } from "@/components/design";
 import { useIsFocused } from "@react-navigation/native";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
@@ -48,6 +52,11 @@ export default function More() {
   const isFocused = useIsFocused();
   // Payslips show only when the agency turns them on and this worker is linked to the payroll system.
   const { show: showPayslips } = usePayslips();
+  // With chat on, Documents lives here (its tab became Chats): what's missing or left to sign shows on the row.
+  const chatOn = useChatEnabled();
+  const { actionCount: missingDocuments } = useMissingDocuments();
+  const { toSignCount: agreementsToSign } = useAgreements();
+  const documentsBadge = missingDocuments + agreementsToSign;
 
   useFirstVisitTour("more", isFocused && !!userDetails);
 
@@ -189,6 +198,29 @@ export default function More() {
           </WalkthroughableView>
         </CopilotStep>
 
+        {chatOn && (
+          <ListGroup title="Documents">
+            <ListRow
+              icon="document-text-outline"
+              title="Documents"
+              subtitle="Your certificates, contracts and policies"
+              onPress={() => router.navigate("/(tabs)/documents" as never)}
+              accessibilityLabel={documentsBadge > 0 ? `Documents, ${documentsBadge} need your attention` : "Documents"}
+              right={
+                <View style={styles.docRight}>
+                  {documentsBadge > 0 && (
+                    <View style={[styles.docBadge, { backgroundColor: colors.danger }]}>
+                      <AppText variant="caption" style={{ color: colors.textOnPrimary }}>{documentsBadge > 99 ? "99+" : documentsBadge}</AppText>
+                    </View>
+                  )}
+                  <Icon name="chevron-forward" size={18} color={colors.textTertiary} />
+                </View>
+              }
+              isLast
+            />
+          </ListGroup>
+        )}
+
         <ListGroup title="Pay">
           {showPayslips && (
             <ListRow
@@ -265,6 +297,8 @@ export default function More() {
 }
 
 const styles = StyleSheet.create({
+  docRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+  docBadge: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: "center", justifyContent: "center" },
   safeArea: {
     flex: 1,
   },
