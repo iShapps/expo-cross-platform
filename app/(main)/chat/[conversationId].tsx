@@ -92,7 +92,7 @@ export default function ChatScreen() {
           <AppText variant="body" color="textSecondary" align="center">This chat isn&apos;t available.</AppText>
         </View>
       ) : id > 0 ? (
-        <ChatThread conversationId={id} placeholder={office ? "Message the office" : "Message"} showNames={office} />
+        <ChatThread conversationId={id} placeholder={office ? "Message the office" : "Message"} showNames={office} otherReadUpTo={chat.data?.other_read_up_to ?? null} />
       ) : null}
 
       <ReportSheet

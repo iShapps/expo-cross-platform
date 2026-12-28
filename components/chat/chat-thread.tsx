@@ -52,6 +52,8 @@ interface Props {
   showNames: boolean;
   /** Space the screen keeps under the box (the tab bar when Chats is the office chat itself). */
   bottomInset?: number;
+  /** Read ticks: your messages up to this id were read by the other side (null: no ticks). */
+  otherReadUpTo?: number | null;
 }
 
 /**
@@ -60,7 +62,7 @@ interface Props {
  * yours; tap a quote to go to it); long-press for Reply, and Delete on your own. Read is marked only while this
  * screen is in front, the app is active and the newest message is on screen.
  */
-export function ChatThread({ conversationId, placeholder, showNames, bottomInset = 0 }: Props) {
+export function ChatThread({ conversationId, placeholder, showNames, bottomInset = 0, otherReadUpTo = null }: Props) {
   const { colors } = useAppTheme();
   const qc = useQueryClient();
   const focused = useIsFocused();
@@ -329,7 +331,14 @@ export function ChatThread({ conversationId, placeholder, showNames, bottomInset
             )}
           </Pressable>
         </SwipeToReply>
-        <AppText variant="caption" color="textTertiary" style={styles.time}>{timeOf(m.created_at)}</AppText>
+        <View style={styles.meta}>
+          <AppText variant="caption" color="textTertiary">{timeOf(m.created_at)}</AppText>
+          {right && !m.deleted && otherReadUpTo !== null && (
+            m.id <= otherReadUpTo
+              ? <Icon name="checkmark-done" size={15} color="#1D9BF0" accessibilityLabel="Read" />
+              : <Icon name="checkmark" size={15} color={colors.textTertiary} accessibilityLabel="Sent" />
+          )}
+        </View>
       </View>
     );
   };
@@ -512,6 +521,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   time: { marginTop: 4, marginHorizontal: 4 },
+  meta: { flexDirection: "row", alignItems: "center", gap: 3, marginTop: 4, marginHorizontal: 4 },
   unseen: {
     position: "absolute", alignSelf: "center", bottom: 96, flexDirection: "row", alignItems: "center", gap: 6,
     paddingHorizontal: Space.md, paddingVertical: Space.sm, borderRadius: Radius.full,

@@ -55,7 +55,7 @@ export default function ChatsTab() {
       <SafeAreaView style={[styles.flex, { backgroundColor: colors.surface }]} edges={["top"]}>
         <OfficeHeader subtitle={office?.party.subtitle ?? null} />
         {officeId ? (
-          <ChatThread conversationId={officeId} placeholder="Message the office" showNames bottomInset={Platform.OS === "ios" ? tabBar : 0} />
+          <ChatThread conversationId={officeId} placeholder="Message the office" showNames otherReadUpTo={office?.other_read_up_to ?? null} bottomInset={Platform.OS === "ios" ? tabBar : 0} />
         ) : openError ? (
           <EmptyState icon="cloud-offline-outline" title="Chat isn't available" message="Check your connection and try again." actionLabel="Try again" onAction={() => { setOpenError(false); void list.refetch(); }} />
         ) : (

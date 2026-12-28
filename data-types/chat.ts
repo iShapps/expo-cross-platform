@@ -21,6 +21,8 @@ export interface ChatConversation {
     created_at: string | null;
   } | null;
   unread_count: number;
+  /** Read ticks: your messages up to this id have been read by the other side (null or missing: no ticks). */
+  other_read_up_to?: number | null;
   /** A chat with another worker: whether you blocked them (never whether they blocked you). */
   blocked?: boolean;
 }
