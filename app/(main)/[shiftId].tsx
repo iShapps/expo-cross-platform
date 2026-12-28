@@ -6,6 +6,7 @@ import {
   postStartShift,
 } from "@/api-queries/post-pending-shifts";
 import { postShiftDetails } from "@/api-queries/shifts";
+import { reportShiftOpenedOnce } from "@/utils/shift-opened";
 import {
   AppText,
   Card,
@@ -175,7 +176,7 @@ export default function ShiftDetails() {
 
   const profileStore = useProfileData();
   const queryClient = useQueryClient();
-  const { shiftId } = useLocalSearchParams();
+  const { shiftId, from } = useLocalSearchParams();
   const {
     getCurrentLocation,
     loading: locationLoading,
@@ -204,6 +205,12 @@ export default function ShiftDetails() {
 
   const shift = data?.data?.shift as IShift;
   const shiftStatus = Number(shift?.shift_status);
+
+  // Opened from its notification: the office sees it on the live broadcast, once (utils/shift-opened.ts).
+  const shiftLoaded = Boolean(shift?.id);
+  useEffect(() => {
+    if (from === "push" && shiftLoaded && shiftId) void reportShiftOpenedOnce(shiftId as string);
+  }, [from, shiftLoaded, shiftId]);
 
   const isFocused = useIsFocused();
 
