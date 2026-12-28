@@ -5,6 +5,7 @@ import { Radii } from "@/constants/theme";
 import { useAppTheme } from "@/hooks/use-app-theme";
 import { useMissingDocuments } from "@/hooks/use-missing-documents";
 import { useAgreements } from "@/hooks/use-agreements";
+import { useChatConnection, useChatEnabled, useChatUnread } from "@/hooks/use-chat";
 import { useShowsClients, useTerms } from "@/hooks/use-tenant-config";
 import { useIsFetching } from "@tanstack/react-query";
 import { BlurView } from "expo-blur";
@@ -76,6 +77,10 @@ export default function TabLayout() {
   // Documents holds contracts and policies too: what is left to sign counts.
   const { toSignCount: agreementsToSign } = useAgreements();
   const documentsBadge = missingDocuments + agreementsToSign;
+  // In-app chat (module chat): Chats takes Documents' place; Documents moves under More, its badge with it.
+  useChatConnection();
+  const chatOn = useChatEnabled();
+  const chatUnread = useChatUnread();
   // Arranged by capability: without tenant_config this is today's agency layout.
   const showsClients = useShowsClients();
   const terms = useTerms();
@@ -155,13 +160,26 @@ export default function TabLayout() {
           tabBarIcon: tabIcon("calendar", "calendar-outline"),
         }}
       />
+      {/* Without chat: Documents is a tab. With chat it moves under More (its links and pushes still open it). */}
       <Tabs.Screen
         name="documents"
         options={{
           title: "Documents",
           tabBarIcon: tabIcon("document-text", "document-text-outline"),
-          tabBarBadge: documentsBadge > 0 ? documentsBadge : undefined,
+          tabBarBadge: !chatOn && documentsBadge > 0 ? documentsBadge : undefined,
           tabBarBadgeStyle: { backgroundColor: colors.danger, fontFamily: FontFamily.semibold, fontSize: 11 },
+          href: chatOn ? null : undefined,
+        }}
+      />
+      <Tabs.Screen
+        name="chats"
+        options={{
+          title: "Chats",
+          tabBarIcon: tabIcon("chatbubble-ellipses", "chatbubble-ellipses-outline"),
+          tabBarBadge: chatUnread > 0 ? (chatUnread > 99 ? "99+" : chatUnread) : undefined,
+          tabBarBadgeStyle: { backgroundColor: colors.danger, fontFamily: FontFamily.semibold, fontSize: 11 },
+          tabBarHideOnKeyboard: true,
+          href: chatOn ? undefined : null,
         }}
       />
       <Tabs.Screen
@@ -172,6 +190,8 @@ export default function TabLayout() {
             "ellipsis-horizontal-circle",
             "ellipsis-horizontal-circle-outline",
           ),
+          tabBarBadge: chatOn && documentsBadge > 0 ? documentsBadge : undefined,
+          tabBarBadgeStyle: { backgroundColor: colors.danger, fontFamily: FontFamily.semibold, fontSize: 11 },
         }}
       />
     </Tabs>
