@@ -61,8 +61,10 @@ const navigateForNotification = (data: NotificationAdditionalData) => {
       router.navigate({ pathname: "/question" as never, params: data.agent_question_id ? { id: String(data.agent_question_id) } : {} });
       break;
     case "shifts":
-      // from=push: the shift screen tells the office, once, that it was opened (the live broadcast feed).
-      router.navigate({ pathname: `/${data.shift_id.toString()}` as never, params: { from: "push" } });
+      // Straight to the shift. from=push: the shift screen tells the office, once, that it was opened (the live
+      // broadcast feed). The route is the [shiftId] pattern with the id as a param: a literal "/123" pathname in
+      // the object form doesn't match it, and the tap landed on Home.
+      router.navigate({ pathname: "/[shiftId]" as never, params: { shiftId: String(data.shift_id), from: "push" } });
       break;
     case "chat":
       // In-app chat: the conversation; Back goes to Chats (the chat screen falls back to it on a cold start).
