@@ -2,7 +2,7 @@ import { useSettingsStore } from "@/data-store/use-settings-store";
 import { useTenantStore } from "@/data-store/use-tenant-store";
 import { useTourStore } from "@/data-store/use-tour-store";
 import { useColorScheme } from "@/hooks/use-color-scheme";
-import { useOneSignal } from "@/hooks/use-one-signal";
+import { markPushNavigatorReady, useOneSignal } from "@/hooks/use-one-signal";
 import { useOTAUpdate } from "@/hooks/use-ota-update";
 import { usePermissionMonitor } from "@/hooks/use-permission-monitor";
 import { useShiftWatcher } from "@/hooks/use-shift-watcher";
@@ -26,7 +26,12 @@ import {
 } from "@expo-google-fonts/outfit";
 import * as Sentry from "@sentry/react-native";
 import { focusManager, QueryClientProvider } from "@tanstack/react-query";
-import { SplashScreen, Stack, usePathname } from "expo-router";
+import {
+  SplashScreen,
+  Stack,
+  usePathname,
+  useRootNavigationState,
+} from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { AppState, Platform } from "react-native";
@@ -180,6 +185,16 @@ function RootNavigator() {
   const { session, user, isLoading } = useSession();
   const pathname = usePathname();
   const hasTenant = !!useTenantStore((state) => state.tenant);
+  const navigationState = useRootNavigationState();
+
+  // Only once expo-router confirms the Stack is actually attached — not
+  // just rendered — is it safe to act on a notification tap that arrived
+  // before this point (see markPushNavigatorReady in use-one-signal.tsx).
+  useEffect(() => {
+    if (navigationState?.key) {
+      markPushNavigatorReady();
+    }
+  }, [navigationState?.key]);
   // Registration status/user data hasn't settled yet (hydrating or a login
   // is actively resolving)
   const needsOnboarding = !!getOnboardingRouteParams(user);

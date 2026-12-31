@@ -114,13 +114,19 @@ const switchTenantAndNavigate = async (data: NotificationAdditionalData) => {
   navigateForNotification(data);
 };
 
-const handleNotificationClick = (event: NotificationClickEvent) => {
-  debug("Notification clicked:", event);
-  const notification = extractNotification(event);
-  const data = notification?.additionalData;
+// A cold start from a notification tap fires OneSignal's click listener as
+// soon as it registers — which happens as soon as the settings/tour stores
+// hydrate (app/_layout.tsx), well before the root Stack navigator mounts
+// (it waits on tenant + session hydration via SplashScreenController). A
+// router.navigate() call with nothing mounted to receive it is silently
+// dropped, and the Stack then mounts fresh at its default route — the
+// dashboard — with no memory of the pending deep link. Queue the click
+// until the navigator confirms it's actually ready (see
+// markPushNavigatorReady, called from RootNavigator), then process it.
+let pendingNotificationData: NotificationAdditionalData | null = null;
+let navigatorReady = false;
 
-  if (!data) return;
-
+const processNotificationData = (data: NotificationAdditionalData) => {
   const currentTenant = useTenantStore.getState().tenant;
 
   if (
@@ -142,6 +148,33 @@ const handleNotificationClick = (event: NotificationClickEvent) => {
   }
 
   navigateForNotification(data);
+};
+
+export const markPushNavigatorReady = () => {
+  if (navigatorReady) return;
+  navigatorReady = true;
+
+  if (pendingNotificationData) {
+    const data = pendingNotificationData;
+    pendingNotificationData = null;
+    processNotificationData(data);
+  }
+};
+
+const handleNotificationClick = (event: NotificationClickEvent) => {
+  debug("Notification clicked:", event);
+  const notification = extractNotification(event);
+  const data = notification?.additionalData;
+
+  if (!data) return;
+
+  if (!navigatorReady) {
+    debug("Navigator not ready yet — queuing notification click:", data);
+    pendingNotificationData = data;
+    return;
+  }
+
+  processNotificationData(data);
 };
 
 const handleForegroundNotification = (event: NotificationWillDisplayEvent) => {
