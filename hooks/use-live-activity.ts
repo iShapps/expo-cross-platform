@@ -9,6 +9,26 @@ import {
 
 const activeActivities = new Map<string, string>();
 
+// A forced or voluntary sign-out while on shift leaves this screen's own
+// `stop()` unreachable (its unmount effect only clears the update interval,
+// not the activity itself) — the native widget would otherwise keep
+// counting down a shift the signed-out user can no longer see. Call this
+// from the sign-out path to end whatever's still running.
+export async function stopAllLiveActivities(): Promise<void> {
+  const entries = Array.from(activeActivities.entries());
+  activeActivities.clear();
+
+  await Promise.all(
+    entries.map(async ([, activityId]) => {
+      try {
+        await stopLiveActivity(activityId, { dismissalPolicy: { after: 0 } });
+      } catch (err) {
+        console.warn("Failed to stop live activity:", err);
+      }
+    }),
+  );
+}
+
 export function useLiveActivity() {
   const activityIdRef = useRef<string | null>(null);
   const currentShiftIdRef = useRef<string | null>(null);

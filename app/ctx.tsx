@@ -14,6 +14,7 @@ import {
   onLoginSuccess,
   onLogout,
 } from "@/hooks/use-one-signal";
+import { stopAllLiveActivities } from "@/hooks/use-live-activity";
 import { stopBackgroundTracking } from "@/task-services/locationTask";
 import { removeToken, setToken as setAuthToken } from "@/utils/auth";
 import {
@@ -489,6 +490,7 @@ export function SessionProvider(props: React.PropsWithChildren) {
     } finally {
       // clear local data
       await stopBackgroundTracking();
+      await stopAllLiveActivities();
       setSession(null);
       setUserJson(null);
       removeToken();
