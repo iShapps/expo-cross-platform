@@ -25,6 +25,8 @@ export interface ChatConversation {
   other_read_up_to?: number | null;
   /** A chat with another worker: whether you blocked them (never whether they blocked you). */
   blocked?: boolean;
+  /** The office chat: iShappsAI answers first (you can ask for a person any time). */
+  ai_helper?: boolean;
 }
 
 /** Someone you can start a chat with: an approved worker who shares one of your professions. */
@@ -46,7 +48,7 @@ export interface ChatMessage {
   client_uuid: string;
   body: string | null;
   deleted: boolean;
-  sender: { id: number; name: string | null };
+  sender: { id: number; name: string | null; is_ai?: boolean };
   sender_side: "office" | "party" | null;
   from_me: boolean;
   from_my_side: boolean;
