@@ -160,8 +160,14 @@ export function extractApiErrorMessage(
   return fallbackMessage;
 }
 
+// 401 Unauthorized means the credentials/token itself are invalid — the
+// only case that should force a global sign-out. 403 Forbidden means the
+// token is fine but this specific action/resource isn't permitted (e.g. a
+// suspended tenant, a read-only "view as" session, a permission check) —
+// treating that as a dead session was logging people out of the whole app
+// over something that had nothing to do with their session.
 export function isUnauthorizedStatus(statusCode?: number): boolean {
-  return statusCode === 401 || statusCode === 403;
+  return statusCode === 401;
 }
 
 export function isAuthError(error: unknown): boolean {
