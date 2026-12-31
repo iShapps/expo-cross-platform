@@ -1,5 +1,6 @@
 import { deleteChatMessage, getChatMessages, markChatRead, sendChatMessage } from "@/api-queries/chat";
 import { AppText, Icon } from "@/components/design";
+import { IshappsAiLogo } from "@/components/chat/ishappsai-logo";
 import { FontFamily, Radius, Space } from "@/constants/design";
 import type { ChatMessage, ChatQuote } from "@/data-types/chat";
 import { useAppTheme } from "@/hooks/use-app-theme";
@@ -307,9 +308,14 @@ export function ChatThread({ conversationId, placeholder, showNames, bottomInset
     const right = m.from_my_side;
     return (
       <View style={[styles.bubbleRow, right ? styles.right : styles.left, { marginTop: sameAsAbove ? 4 : Space.md }]}>
-        {showNames && !right && !sameAsAbove && !!m.sender.name && (
+        {showNames && !right && !sameAsAbove && m.sender.is_ai ? (
+          <View style={styles.aiName}>
+            <IshappsAiLogo size={14} />
+            <AppText variant="caption" style={[styles.name, { color: colors.primaryStrong, marginBottom: 0 }]}>iShappsAI</AppText>
+          </View>
+        ) : showNames && !right && !sameAsAbove && !!m.sender.name ? (
           <AppText variant="caption" style={[styles.name, { color: colors.primaryStrong }]}>{m.sender.name}</AppText>
-        )}
+        ) : null}
         <SwipeToReply enabled={!m.deleted} onReply={() => startReply(m)}>
           <Pressable
             onLongPress={!m.deleted ? () => actions(m) : undefined}
@@ -512,6 +518,7 @@ const styles = StyleSheet.create({
   left: { alignSelf: "flex-start", alignItems: "flex-start" },
   right: { alignSelf: "flex-end", alignItems: "flex-end", marginTop: Space.md },
   name: { fontFamily: FontFamily.semibold, marginBottom: 4, marginLeft: 4 },
+  aiName: { flexDirection: "row", alignItems: "center", marginBottom: 4, marginLeft: 4, gap: 2 },
   bubble: { paddingHorizontal: Space.md, paddingVertical: Space.sm + 2, borderRadius: Radius.xl },
   deleted: { fontStyle: "italic" },
   quote: { borderLeftWidth: 3, borderRadius: Radius.md, paddingHorizontal: Space.sm, paddingVertical: 6, marginBottom: 6 },

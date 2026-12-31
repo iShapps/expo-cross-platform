@@ -1,5 +1,6 @@
 import { blockChat, getChat, reportChat, unblockChat } from "@/api-queries/chat";
 import { ChatThread } from "@/components/chat/chat-thread";
+import { IshappsAiLogo } from "@/components/chat/ishappsai-logo";
 import { AppButton, AppText, IconButton, ScreenHeader, TextField } from "@/components/design";
 import { FontFamily, Radius, Space } from "@/constants/design";
 import type { ChatReportReason } from "@/data-types/chat";
@@ -79,6 +80,12 @@ export default function ChatScreen() {
       ) : direct && party?.subtitle ? (
         <AppText variant="footnote" color="textSecondary" align="center" style={styles.subtitle}>{party.subtitle}</AppText>
       ) : null}
+      {office && chat.data?.ai_helper && (
+        <View style={[styles.banner, { backgroundColor: colors.surfaceMuted }]}>
+          <IshappsAiLogo size={18} />
+          <AppText variant="footnote" color="textSecondary" style={styles.flex}>iShappsAI answers first and the office can read this chat. Ask for a person any time.</AppText>
+        </View>
+      )}
       {direct && blocked && (
         <View style={[styles.banner, { backgroundColor: colors.surfaceMuted }]}>
           <AppText variant="footnote" color="textSecondary" style={styles.flex}>{`You blocked ${first}. You won't get their messages.`}</AppText>
